@@ -7,7 +7,7 @@ export async function syncIcons(api){
   try{
     const all=await api.fetch();
     for(const key of Object.keys(fallback)){
-      const name='bd_luna_'+key;
+      const name='bd_luna_'+key+(['back','forward'].includes(key)?'_v2':'');
       const emoji=all.find(e=>e.name===name)??await api.create({name,attachment:readFileSync(new URL(`../icons/${key}.png`,import.meta.url))});
       icons.set(key,{id:emoji.id,name});
     }
