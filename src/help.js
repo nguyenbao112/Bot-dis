@@ -1,3 +1,4 @@
+import {icon,helpKeys} from './icons.js';
 import {ActionRowBuilder,EmbedBuilder,StringSelectMenuBuilder,Events,MessageFlags} from 'discord.js';
 const pages=[
  ['🎧','Bắt đầu nghe nhạc',[]],
@@ -30,7 +31,7 @@ export function guide(owner,index=0){
    for(const [cmd,example,description] of items)embed.addFields({name:`/${cmd}`,value:description+(example?`\n\`B.${example}\``:'')});
  }
  embed.setFooter({text:'Chọn mục bên dưới để đổi trang'});
- const menu=new StringSelectMenuBuilder().setCustomId(`luna_help:${owner}`).setPlaceholder('Chọn mục hướng dẫn').addOptions(pages.map(([icon,label],n)=>({emoji:icon,label,value:String(n),default:n===index})));
+ const menu=new StringSelectMenuBuilder().setCustomId(`luna_help:${owner}`).setPlaceholder('Chọn mục hướng dẫn').addOptions(pages.map(([,label],n)=>({emoji:icon(helpKeys[n]),label,value:String(n),default:n===index})));
  return {embeds:[embed],components:[new ActionRowBuilder().addComponents(menu)]};
 }
 export function installGuide(client){

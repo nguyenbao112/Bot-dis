@@ -1,5 +1,6 @@
 import {readFileSync} from 'node:fs';
-const fallback={prev:'⏮️',back:'⏪',play:'▶️',pause:'⏸️',forward:'⏩',skip:'⏭️',down:'🔉',up:'🔊',shuffle:'🔀',loop:'🔁',one:'🔂',stop:'⏹️',queue:'📋',autoplay:'📻',eq:'🎛️'};
+export const helpKeys='listen melody deck repeat list mixer voice crown'.split(' ');
+const fallback={listen:'🎧',melody:'🎵',deck:'⏯️',repeat:'⏱️',list:'📋',mixer:'🎛️',voice:'🔊',crown:'👑',prev:'⏮️',back:'⏪',play:'▶️',pause:'⏸️',forward:'⏩',skip:'⏭️',down:'🔉',up:'🔊',shuffle:'🔀',loop:'🔁',one:'🔂',stop:'⏹️',queue:'📋',autoplay:'📻',eq:'🎛️'};
 const icons=new Map();
 export const icon=k=>icons.get(k)??fallback[k];
 export async function syncIcons(api){
@@ -8,8 +9,10 @@ export async function syncIcons(api){
     const all=await api.fetch();
     for(const key of Object.keys(fallback)){
       const name='bd_luna_'+key+(['back','forward'].includes(key)?'_v2':'');
+      try {
       const emoji=all.find(e=>e.name===name)??await api.create({name,attachment:readFileSync(new URL(`../icons/${key}.png`,import.meta.url))});
       icons.set(key,{id:emoji.id,name});
+      }catch(e){console.warn('Luna icon',key,e.code,e.message);if(e.code!==50035)break;}
     }
     console.log('Luna icons:',icons.size);
   }catch(e){console.warn('Luna icons: using fallback',e.code??e.name,e.message)}
