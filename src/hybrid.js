@@ -24,22 +24,42 @@ export function parseMessage(m,cfg){
   }
   if(cfg.requests && cfg.channel===m.channelId && text && !text.startsWith('/') && text.length<=1500 && m.member?.voice?.channelId)return ['play',text];
 }
+export async function syncSlash(api,guild=false){
+  const defs=guild?commands.map(({contexts,...rest})=>rest):commands;
+  const before=[...(await api.fetch()).values()];
+  const ours=x=>x.type===1&&Object.hasOwn(names,x.name);
+  if(before.every(ours))await api.set(defs);
+  else for(const d of defs){
+    const old=before.find(x=>ours(x)&&x.name===d.name);
+    if(!old||!old.equals(d))await api.create(d);
+  }
+  return [...(await api.fetch()).values()].filter(ours).length;
+}
 export function install(client,run){
   const file=process.env.MUSIC_SETTINGS_PATH||'.music-settings.json';
   let store={};
   try{store=JSON.parse(readFileSync(file,'utf8'))}catch(e){if(e.code!=='ENOENT')throw e}
   const config=id=>store[id]??{prefix:true,slash:true,requests:false};
-  client.on(Events.MessageCreate,m=>{const args=parseMessage(m,config(m.guildId));if(args)return run(m,...args)});
+  const syncing=new Set();
+  client.on(Events.MessageCreate,async m=>{
+    if(m.guildId && !m.author.bot && !m.webhookId && /^b\.sync$/i.test(m.content.trim())){
+      if(m.author.id!==MUSIC_ADMIN_ID||syncing.has(m.guildId))return;
+      syncing.add(m.guildId);
+      try{
+        const n=await syncSlash(m.guild.commands,true);
+        await m.reply(`Discord xác nhận ${n}/${commands.length} lệnh / cho server này. Hãy mở lại Discord và thử /play.`);
+      }catch(e){console.warn('Guild slash sync:',e.code,e.message);await m.reply(`Đồng bộ thất bại: ${e.code??'xem Render Logs'}`).catch(()=>{});}
+      finally{syncing.delete(m.guildId)}
+      return;
+    }
+    const args=parseMessage(m,config(m.guildId));if(args)return run(m,...args);
+  });
   client.once(Events.ClientReady,async()=>{
+    console.log('[Slash] Bắt đầu đăng ký lệnh toàn cục');
     try{
-      const api=client.application.commands;
-      const existing=await api.fetch();
-      for(const def of commands){
-        const old=existing.find(x=>x.name===def.name && x.type===1);
-        if(!old || !old.equals(def) || old.contexts?.join()!=='0')await api.create(def);
-      }
-      console.log(`Đã đồng bộ ${commands.length} lệnh slash`);
-    }catch(e){console.error('Slash sync failed:',e.message)}
+      const n=await syncSlash(client.application.commands);
+      console.log(`[Slash] Discord xác nhận ${n}/${commands.length} lệnh toàn cục`);
+    }catch(e){console.error('Slash sync failed:',e.code,e.message)}
   });
   client.on(Events.InteractionCreate,async i=>{
     if(!i.isChatInputCommand()||!i.inCachedGuild()||!Object.hasOwn(names,i.commandName))return;

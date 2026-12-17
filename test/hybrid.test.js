@@ -19,3 +19,5 @@ test('setup permission, slash 0 and routing',async()=>{
  await slash(i);assert.match(i.text,/🔒/);i.user.id=MUSIC_ADMIN_ID;await slash(i);assert.match(i.text,/<#2>/);i.commandName='volume';i.options.data=[{value:0}];await slash(i);assert.deepEqual(calls,[['volume','0']]);
  }finally{delete process.env.MUSIC_SETTINGS_PATH;rmSync(dir,{recursive:true})}
 });
+test('guild sync verifies Discord response without global contexts',async()=>{const {syncSlash}=await import('../src/hybrid.js');let rows=[];assert.equal(await syncSlash({fetch:async()=>rows,set:async data=>{assert(data.every(x=>!('contexts' in x)));rows=data}},true),31)});
+test('preserve unrelated commands',async()=>{const {syncSlash}=await import('../src/hybrid.js');const rows=[{type:1,name:'other'}];assert.equal(await syncSlash({fetch:async()=>rows,create:async d=>rows.push(d)}),31);assert.equal(rows.length,32)});

@@ -12,5 +12,5 @@ export async function syncIcons(api){
       icons.set(key,{id:emoji.id,name});
     }
     console.log('Luna icons:',icons.size);
-  }catch(e){console.warn('Luna icons: using fallback',e.code??e.name)}
+  }catch(e){console.warn('Luna icons: using fallback',e.code??e.name,e.message)}
 }
