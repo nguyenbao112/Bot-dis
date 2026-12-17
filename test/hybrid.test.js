@@ -19,5 +19,12 @@ test('setup permission, slash 0 and routing',async()=>{
  await slash(i);assert.match(i.text,/🔒/);i.user.id=MUSIC_ADMIN_ID;await slash(i);assert.match(i.text,/<#2>/);i.commandName='volume';i.options.data=[{value:0}];await slash(i);assert.deepEqual(calls,[['volume','0']]);
  }finally{delete process.env.MUSIC_SETTINGS_PATH;rmSync(dir,{recursive:true})}
 });
-test('guild sync verifies Discord response without global contexts',async()=>{const {syncSlash}=await import('../src/hybrid.js');let rows=[];assert.equal(await syncSlash({fetch:async()=>rows,set:async data=>{assert(data.every(x=>!('contexts' in x)));rows=data}},true),31)});
+import {removeDuplicates} from '../src/hybrid.js';
+test('only remove guild copies, safe twice',async()=>{
+ const local=[{id:'a',type:1,name:'play'},{id:'b',type:2,name:'play'},{id:'c',type:1,name:'extra'}];
+ const api={fetch:async()=>local,delete:async id=>local.splice(local.findIndex(c=>c.id===id),1)};
+ const global={fetch:async()=>commands};
+ assert.equal(await removeDuplicates(global,api),1);assert.equal(await removeDuplicates(global,api),0);assert.deepEqual(local.map(x=>x.id),['b','c']);
+});
+test('retain local if globals missing',async()=>assert.rejects(removeDuplicates({fetch:async()=>[]},{}),/Incomplete/));
 test('preserve unrelated commands',async()=>{const {syncSlash}=await import('../src/hybrid.js');const rows=[{type:1,name:'other'}];assert.equal(await syncSlash({fetch:async()=>rows,create:async d=>rows.push(d)}),31);assert.equal(rows.length,32)});

@@ -24,8 +24,16 @@ export function parseMessage(m,cfg){
   }
   if(cfg.requests && cfg.channel===m.channelId && text && !text.startsWith('/') && text.length<=1500 && m.member?.voice?.channelId)return ['play',text];
 }
-export async function syncSlash(api,guild=false){
-  const defs=guild?commands.map(({contexts,...rest})=>rest):commands;
+export async function removeDuplicates(globalApi,guildApi){
+  const globalNames=new Set([...(await globalApi.fetch()).values()].filter(c=>c.type===1).map(c=>c.name));
+  if(!commands.every(c=>globalNames.has(c.name)))throw Object.assign(Error('Incomplete global registration'),{code:'GLOBAL_NOT_READY'});
+  const local=[...(await guildApi.fetch()).values()];
+  const copies=local.filter(c=>c.type===1 && Object.hasOwn(names,c.name) && globalNames.has(c.name));
+  for(const c of copies)await guildApi.delete(c.id);
+  return copies.length;
+}
+export async function syncSlash(api){
+  const defs=commands;
   const before=[...(await api.fetch()).values()];
   const ours=x=>x.type===1&&Object.hasOwn(names,x.name);
   if(before.every(ours))await api.set(defs);
@@ -46,8 +54,8 @@ export function install(client,run){
       if(m.author.id!==MUSIC_ADMIN_ID||syncing.has(m.guildId))return;
       syncing.add(m.guildId);
       try{
-        const n=await syncSlash(m.guild.commands,true);
-        await m.reply(`Discord xác nhận ${n}/${commands.length} lệnh / cho server này. Hãy mở lại Discord và thử /play.`);
+        const n=await removeDuplicates(client.application.commands,m.guild.commands);
+        await m.reply(`Đã xác nhận ${commands.length} lệnh toàn cục và xóa ${n} bản trùng của server. Mở lại Discord để làm mới danh sách.`);
       }catch(e){console.warn('Guild slash sync:',e.code,e.message);await m.reply(`Đồng bộ thất bại: ${e.code??'xem Render Logs'}`).catch(()=>{});}
       finally{syncing.delete(m.guildId)}
       return;
