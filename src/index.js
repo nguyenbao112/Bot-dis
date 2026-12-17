@@ -1,3 +1,4 @@
+import {guide,installGuide} from "./help.js";
 import {syncIcons} from "./icons.js";
 import {cleanup} from "./cleanup.js";
 const expire=cleanup();
@@ -239,6 +240,7 @@ manager.on("playerError", (player, error, track) => {
    MESSAGE COMMAND
 ========================================================= */
 
+installGuide(client);
 install(client,async (msg,command,query) => {
   try {
     const musicCommands = [...controls,
@@ -270,18 +272,7 @@ install(client,async (msg,command,query) => {
         .setFooter({ text: `Đã chạy ${Math.floor(process.uptime()/60)} phút   •   ${queue} bài chờ   •   Mẫu CPU mỗi 10 giây` })] });
     }
     if (command === 'help' || command === 'h') {
-      const helpEmbed = card('🎧  Trình phát nhạc')
-        .setDescription('Dùng `/play` hoặc `B.p Nơi này có anh`. Trong kênh nhạc đã chọn, chỉ cần gửi tên bài hoặc link khi đang ở voice. Admin: `/setup` · `/settings`.')
-        .addFields(
-          { name: '01   /   Chọn nhạc', value: '`B.p` Tìm hoặc phát từ link  ·  `B.sc` Tìm trên SoundCloud\n`B.np` Bài hiện tại  ·  `B.q` Hàng đợi' },
-          { name: '02   /   Điều khiển', value: '`B.pause` Tạm dừng  ·  `B.resume` Phát tiếp\n`B.skip` Bỏ qua  ·  `B.stop` Dừng phát' },
-          { name: '03   /   Âm thanh', value: '`B.vol 80` Âm lượng (0–200)  ·  `B.clarity` Làm rõ âm' },
-          { name: 'Âm thanh nâng cao', value: '`B.pn <bài>` · `B.autoplay on|off` · `B.filter bass|clarity|lofi|nightcore|vaporwave|original`\nAdmin: `B.normalize on|off` · `B.crossfade 1–8|off` · `B.gapless on|off` (tải trước)' },
-          { name: 'Tua và lặp', value: '`B.seek 1:30` · `B.replay` · `B.prev` · `B.loop track|queue|off`' },
-          { name: 'Hàng đợi', value: '`B.shuffle` · `B.history` · `B.remove 3` · `B.clear` (Admin)' },
-          { name: '04   /   Phòng thoại', value: '`B.join` Vào phòng  ·  `B.leave` Rời phòng  ·  `B.ping` Độ trễ · `B.247 status` Chế độ 24/7' })
-        .setFooter({ text: 'YouTube   •   Spotify   •   SoundCloud   •   Infinity' });
-      return await reply({ embeds: [helpEmbed] });
+      return await reply(guide(msg.author.id));
     }
 
     const voiceChannel = msg.member?.voice?.channel;
