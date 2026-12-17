@@ -1,4 +1,5 @@
 import "dotenv/config";
+import { monitorEventLoopDelay, performance } from "node:perf_hooks";
 import http from "http";
 import https from "https";
 import {
@@ -36,6 +37,19 @@ if (!TOKEN) {
    DISCORD CLIENT
 ========================================================= */
 
+const loop = monitorEventLoopDelay({ resolution: 20 });
+loop.enable();
+let loopP95 = "—", cpuPercent = "—";
+let cpu = process.cpuUsage(), sampled = performance.now();
+setInterval(() => {
+  const now = performance.now(), current = process.cpuUsage();
+  cpuPercent = ((current.user + current.system - cpu.user - cpu.system) / (now - sampled) / 10).toFixed(1);
+  loopP95 = (loop.percentile(95) / 1e6).toFixed(1);
+  loop.reset();
+  cpu = current;
+  sampled = now;
+}, 10000).unref();
+
 const client = new Client({
   intents: [
     GatewayIntentBits.Guilds,
@@ -69,9 +83,10 @@ const manager = new PlayerManager({
 
 const resolveUrl = (url) => {
   return new Promise((resolve) => {
-    if (!url.includes("on.soundcloud.com")) return resolve(url);
+    if (!/^https:\/\/on\.soundcloud\.com\//i.test(url)) return resolve(url);
 
     const clientReq = https.get(url, (res) => {
+      res.resume();
       if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
         return resolve(res.headers.location.split("?")[0]);
       }
@@ -143,15 +158,7 @@ manager.on("trackStart", async (player, track) => {
   }
 
   // Tải thông tin người yêu cầu bài hát
-  let requesterName = "Unknown";
-  if (track?.requestedBy) {
-    try {
-      const user = await client.users.fetch(track.requestedBy);
-      requesterName = user.username;
-    } catch (e) {
-      requesterName = track.requestedBy;
-    }
-  }
+  const requesterName = client.users.cache.get(track?.requestedBy)?.username ?? track?.requestedBy ?? "Unknown";
 
   const textChannel = player.textChannel || client.channels.cache.get(player.textChannelId);
   if (!textChannel) return;
@@ -283,10 +290,29 @@ client.on(Events.MessageCreate, async (msg) => {
     const musicCommands = [
       "help", "h", "play", "p", "scplay", "sc", "pause", "resume", 
       "skip", "s", "stop", "volume", "vol", "filter", "clarity", 
-      "queue", "q", "nowplaying", "np", "join", "leave"
+      "queue", "q", "nowplaying", "np", "join", "leave", "ping"
     ];
 
     if (!musicCommands.includes(command)) return;
+
+    const received = Date.now();
+    const delivery = received - msg.createdTimestamp;
+    console.log(`[cmd ${msg.id}] ${command} delivery≈${delivery}ms`);
+    if (command === "ping") {
+      const sent = await msg.reply("🏓 Đang đo độ trễ…");
+      const api = Date.now() - received;
+      const queue = manager.get(msg.guildId)?.upcomingTracks?.length ?? 0;
+      return await sent.edit([
+        "🏓 **Hiệu năng bot**",
+        `Discord → bot (ước tính): ${delivery} ms`,
+        `Gửi phản hồi: ${api} ms`,
+        `Gateway: ${client.ws.ping < 0 ? 'chưa có mẫu' : client.ws.ping + ' ms'}`,
+        `Event loop p95 (10 giây gần nhất đã đo): ${loopP95} ms`,
+        `CPU tiến trình (1 lõi): ${cpuPercent} %`,
+        `RAM tiến trình: ${Math.round(process.memoryUsage().rss / 1048576)} MiB`,
+        `Đã chạy: ${Math.floor(process.uptime())} giây · Hàng đợi: ${queue} bài`
+      ].join("\n"));
+    }
 
     /* HELP */
     if (command === "help" || command === "h") {
@@ -295,6 +321,7 @@ client.on(Events.MessageCreate, async (msg) => {
         .setTitle("🎵 BẢNG HƯỚNG DẪN SỬ DỤNG BOT NHẠC")
         .setDescription("Tiền tố lệnh là: `B.`\nTrình phát hỗ trợ các nguồn: **YouTube, Spotify, SoundCloud, Infinity**.")
         .addFields(
+          { name: "🏓 Hiệu năng", value: "`B.ping`: Đo độ trễ và tài nguyên bot." },
           {
             name: "▶️ Phát Nhạc",
             value: 
@@ -387,25 +414,40 @@ client.on(Events.MessageCreate, async (msg) => {
       if (!voiceChannel) return await msg.reply("❌ Bạn phải vào phòng voice trước.");
       if (!query) return await msg.reply("❌ Dùng: `B.play <tên bài/URL>` hoặc `B.sc <tên bài hát SoundCloud>`");
 
-      const activePlayer = await getOrCreatePlayer();
-
+      const started = Date.now();
+      const mark = stage => console.log(`[play ${msg.id}] ${stage} +${Date.now()-started}ms ws=${client.ws.ping}ms`);
+      mark("received");
+      const status = msg.reply("🔎 Đang tìm và tải nhạc...").then(message => {
+        mark("reply");
+        return message;
+      }).catch(error => console.warn("Status failed:", error.message));
+      const update = async payload => {
+        const message = await status;
+        try {
+          if (message) await message.edit(payload);
+          else await msg.reply(payload);
+        } catch (error) {
+          console.warn("Update failed:", error.message);
+        }
+      };
+      const resolved = resolveUrl(query.trim()).then(value => {
+        mark("query-ready");
+        return value;
+      }).catch(() => query.trim());
+      let activePlayer;
       try {
+        activePlayer = await getOrCreatePlayer();
         if (!activePlayer.connection) {
           await activePlayer.connect(voiceChannel, { selfDeaf: true });
         }
+        mark("connected");
       } catch (error) {
-        return await msg.reply("❌ Không kết nối được voice.");
+        console.warn("Voice failed:", error.message);
+        return await update({ content: "❌ Không kết nối được voice." });
       }
 
-      const replyMsg = await msg.reply("🔎 Đang tìm và tải nhạc...");
-
       try {
-        let searchQuery = query.trim();
-
-        if (searchQuery.includes("on.soundcloud.com")) {
-          searchQuery = await resolveUrl(searchQuery);
-        }
-
+        let searchQuery = await resolved;
         const isUrl = searchQuery.startsWith("http://") || searchQuery.startsWith("https://");
 
         if ((command === "scplay" || command === "sc") && !isUrl && !searchQuery.startsWith("scsearch:")) {
@@ -413,10 +455,11 @@ client.on(Events.MessageCreate, async (msg) => {
         }
 
         const result = await activePlayer.play(searchQuery, msg.author.id);
+        mark("play-returned");
 
         if (result?.type === "PLAYLIST" || Array.isArray(result?.tracks)) {
           const count = result?.tracks?.length || 0;
-          await replyMsg.edit({ content: `🎶 Đã thêm playlist **${count} bài** vào hàng đợi.` });
+          await update({ content: `🎶 Đã thêm playlist **${count} bài** vào hàng đợi.` });
         } else {
           // Lấy chính xác bài hát vừa được thêm vào cuối hàng đợi (hoặc bài đang phát nếu là bài đầu tiên)
           const upcoming = activePlayer.upcomingTracks || [];
@@ -424,16 +467,16 @@ client.on(Events.MessageCreate, async (msg) => {
           const trackName = addedTrack?.title;
 
           if (!trackName) {
-            await replyMsg.edit({ content: "❌ Không tìm thấy thông tin bài hát từ đường link này." });
+            await update({ content: "❌ Không tìm thấy thông tin bài hát từ đường link này." });
           } else {
-            await replyMsg.edit({ content: `🎶 Đã thêm **${trackName}** vào hàng đợi.` });
+            await update({ content: `🎶 Đã thêm **${trackName}** vào hàng đợi.` });
           }
         }
 
         return;
       } catch (error) {
         console.error("❌ PLAY ERROR:", error);
-        return replyMsg.edit({ content: "❌ Không thể tải/phát bài hát này." });
+        return update({ content: "❌ Không thể tải/phát bài hát này." });
       }
     }
 
