@@ -102,7 +102,7 @@ const resolveUrl = (url) => {
 };
 
 const formatDuration = (ms) => {
-  if (!ms || Number.isNaN(ms)) return "Live / Unknown";
+  if (!ms || Number.isNaN(ms)) return "Trực tiếp / Chưa rõ";
   const seconds = Math.floor((ms / 1000) % 60);
   const minutes = Math.floor((ms / (1000 * 60)) % 60);
   const hours = Math.floor(ms / (1000 * 60 * 60));
@@ -145,6 +145,26 @@ const applyClarity = async (player) => {
    EVENTS
 ========================================================= */
 
+const card = title => new EmbedBuilder().setColor(0x9985ff).setTitle(title);
+function notice(text) {
+  const color = /^(❌|🔒)/u.test(text) ? 0xff7187 : /^(🔎|🏓)/u.test(text) ? 0x9985ff : 0x42d9b0;
+  return { embeds: [new EmbedBuilder().setColor(color).setDescription(text.slice(0, 3900))], allowedMentions: { parse: [], repliedUser: false } };
+}
+function song(track, user, paused = false) {
+  const embed = card(String(track?.title || 'Chưa rõ tên bài').slice(0, 250))
+    .setAuthor({ name: paused ? '⏸  TẠM DỪNG' : '♫  ĐANG PHÁT' })
+    .addFields({ name: 'Thời lượng', value: formatDuration(track?.duration), inline: true },
+      { name: 'Yêu cầu bởi', value: String(user || 'Ẩn danh').slice(0, 128), inline: true })
+    .setFooter({ text: 'B.q  ·  Hàng đợi     /     B.help  ·  Lệnh nhạc' });
+  for (const [link, method] of [[track?.url, 'setURL'], [track?.thumbnail, 'setThumbnail']]) {
+    try {
+      const url = new URL(link);
+      if (['https:', 'http:'].includes(url.protocol) && url.href.length <= 2048) embed[method](url.href);
+    } catch { /* Nguồn nhạc có thể thiếu liên kết hoặc ảnh. */ }
+  }
+  return embed;
+}
+
 manager.on("trackStart", async (player, track) => {
   console.log(`[${player.guildId}] ▶️ Đang phát: ${track?.title || "Unknown"}`);
   await applyClarity(player);
@@ -163,35 +183,21 @@ manager.on("trackStart", async (player, track) => {
   const textChannel = player.textChannel || client.channels.cache.get(player.textChannelId);
   if (!textChannel) return;
 
-  const trackName = track?.title || "Unknown Track";
-  const embed = new EmbedBuilder()
-    .setColor("#2b2d31")
-    .setTitle("🎶 Now Playing")
-    .setDescription(`**[${trackName}](${track?.url || "#"})**`)
-    .addFields(
-      { name: "Duration", value: `\`${formatDuration(track?.duration)}\``, inline: false },
-      { name: "Requested by", value: `${requesterName}`, inline: false }
-    )
-    .setFooter({ text: "Music Player Controls" });
-
-  if (track?.thumbnail) {
-    embed.setThumbnail(track.thumbnail);
-  }
-
+  const embed = song(track, requesterName);
   const row = new ActionRowBuilder().addComponents(
     new ButtonBuilder()
       .setCustomId("btn_pause_resume")
-      .setLabel("Pause / Resume")
+      .setLabel("Tạm dừng / Phát tiếp")
       .setEmoji("⏯️")
       .setStyle(ButtonStyle.Secondary),
     new ButtonBuilder()
       .setCustomId("btn_skip")
-      .setLabel("Skip")
+      .setLabel("Bỏ qua")
       .setEmoji("⏭️")
       .setStyle(ButtonStyle.Primary),
     new ButtonBuilder()
       .setCustomId("btn_stop")
-      .setLabel("End Session")
+      .setLabel("Kết thúc")
       .setEmoji("⏹️")
       .setStyle(ButtonStyle.Danger)
   );
@@ -295,65 +301,32 @@ client.on(Events.MessageCreate, async (msg) => {
 
     if (!musicCommands.includes(command)) return;
 
+    const reply = value => msg.reply(typeof value === "string" ? notice(value) : value);
     const received = Date.now();
     const delivery = received - msg.createdTimestamp;
     console.log(`[cmd ${msg.id}] ${command} delivery≈${delivery}ms`);
     if (command === "ping") {
-      const sent = await msg.reply("🏓 Đang đo độ trễ…");
+      const sent = await reply("🏓 Đang đo độ trễ…");
       const api = Date.now() - received;
       const queue = manager.get(msg.guildId)?.upcomingTracks?.length ?? 0;
-      return await sent.edit([
-        "🏓 **Hiệu năng bot**",
-        `Discord → bot (ước tính): ${delivery} ms`,
-        `Gửi phản hồi: ${api} ms`,
-        `Gateway: ${client.ws.ping < 0 ? 'chưa có mẫu' : client.ws.ping + ' ms'}`,
-        `Event loop p95 (10 giây gần nhất đã đo): ${loopP95} ms`,
-        `CPU tiến trình (1 lõi): ${cpuPercent} %`,
-        `RAM tiến trình: ${Math.round(process.memoryUsage().rss / 1048576)} MiB`,
-        `Đã chạy: ${Math.floor(process.uptime())} giây · Hàng đợi: ${queue} bài`
-      ].join("\n"));
+      const fields = [
+        ['Nhận lệnh ≈', `${delivery} ms`], ['Gửi phản hồi', `${api} ms`], ['Gateway', client.ws.ping < 0 ? 'Chờ mẫu' : `${client.ws.ping} ms`],
+        ['CPU · 1 lõi', `${cpuPercent} %`], ['RAM', `${Math.round(process.memoryUsage().rss / 1048576)} MiB`], ['Event loop p95', `${loopP95} ms`]
+      ];
+      return await sent.edit({ embeds: [card('📡  Hiệu năng bot')
+        .addFields(fields.map(([name, value]) => ({ name, value: `\`${value}\``, inline: true })))
+        .setFooter({ text: `Đã chạy ${Math.floor(process.uptime()/60)} phút   •   ${queue} bài chờ   •   Mẫu CPU mỗi 10 giây` })] });
     }
-
-    /* HELP */
-    if (command === "help" || command === "h") {
-      const helpEmbed = new EmbedBuilder()
-        .setColor("#0099ff")
-        .setTitle("🎵 BẢNG HƯỚNG DẪN SỬ DỤNG BOT NHẠC")
-        .setDescription("Tiền tố lệnh là: `B.`\nTrình phát hỗ trợ các nguồn: **YouTube, Spotify, SoundCloud, Infinity**.")
+    if (command === 'help' || command === 'h') {
+      const helpEmbed = card('🎧  Trình phát nhạc')
+        .setDescription('Thử `B.p Nơi này có anh` hoặc dán link sau `B.p`.')
         .addFields(
-          { name: "🏓 Hiệu năng", value: "`B.ping`: Đo độ trễ và tài nguyên bot." },
-          {
-            name: "▶️ Phát Nhạc",
-            value: 
-              "`B.play <tên bài/link>` (hoặc `B.p`): Phát nhạc từ YT, Spotify...\n" +
-              "`B.scplay <tên bài/link>` (hoặc `B.sc`): Tìm và phát nhạc từ SoundCloud.",
-          },
-          {
-            name: "🎛️ Điều Khiển Trình Phát",
-            value: 
-              "`B.pause`: Tạm dừng bài hát.\n" +
-              "`B.resume`: Tiếp tục phát nhạc.\n" +
-              "`B.skip` (hoặc `B.s`): Bỏ qua bài hiện tại (Chỉ dành cho người yêu cầu).\n" +
-              "`B.stop`: Dừng phát và xóa hàng đợi.\n" +
-              "`B.volume <0-200>` (hoặc `B.vol`): Chỉnh âm lượng bot.",
-          },
-          {
-            name: "✨ Tối Ưu Âm Thanh & Hàng Đợi",
-            value: 
-              "`B.clarity` (hoặc `B.filter`): Bật bộ lọc làm rõ âm thanh Clarity EQ.\n" +
-              "`B.queue` (hoặc `B.q`): Xem danh sách hàng đợi 10 bài tiếp theo.\n" +
-              "`B.nowplaying` (hoặc `B.np`): Xem bài hát đang phát.",
-          },
-          {
-            name: "📌 Kênh Voice",
-            value: 
-              "`B.join`: Cho bot vào phòng voice của bạn.\n" +
-              "`B.leave`: Cho bot rời phòng voice.",
-          }
-        )
-        .setFooter({ text: "Chúc bạn nghe nhạc vui vẻ!" });
-
-      return await msg.reply({ embeds: [helpEmbed] });
+          { name: '01   /   Chọn nhạc', value: '`B.p` Tìm hoặc phát từ link  ·  `B.sc` Tìm trên SoundCloud\n`B.np` Bài hiện tại  ·  `B.q` Hàng đợi' },
+          { name: '02   /   Điều khiển', value: '`B.pause` Tạm dừng  ·  `B.resume` Phát tiếp\n`B.skip` Bỏ qua  ·  `B.stop` Dừng phát' },
+          { name: '03   /   Âm thanh', value: '`B.vol 80` Âm lượng (0–200)  ·  `B.clarity` Làm rõ âm' },
+          { name: '04   /   Phòng thoại', value: '`B.join` Vào phòng  ·  `B.leave` Rời phòng  ·  `B.ping` Độ trễ' })
+        .setFooter({ text: 'YouTube   •   Spotify   •   SoundCloud   •   Infinity' });
+      return await reply({ embeds: [helpEmbed] });
     }
 
     const voiceChannel = msg.member?.voice?.channel;
@@ -389,43 +362,44 @@ client.on(Events.MessageCreate, async (msg) => {
 
     /* JOIN */
     if (command === "join") {
-      if (!voiceChannel) return await msg.reply("❌ Bạn phải vào phòng voice trước.");
+      if (!voiceChannel) return await reply("❌ Bạn phải vào phòng voice trước.");
       try {
         const activePlayer = await getOrCreatePlayer();
         if (!activePlayer.connection) {
           await activePlayer.connect(voiceChannel, { selfDeaf: true });
         }
-        return await msg.reply(`📌 Đã vào **${voiceChannel.name}**`);
+        return await reply(`📌 Đã vào **${voiceChannel.name}**`);
       } catch (error) {
-        return await msg.reply("❌ Không thể vào voice.");
+        return await reply("❌ Không thể vào voice.");
       }
     }
 
     /* LEAVE */
     if (command === "leave") {
-      if (!player) return await msg.reply("❌ Bot chưa ở trong phòng voice.");
+      if (!player) return await reply("❌ Bot chưa ở trong phòng voice.");
 
       player.destroy();
-      return await msg.reply("👋 Bot đã rời phòng voice.");
+      return await reply("👋 Bot đã rời phòng voice.");
     }
 
     /* PLAY / SCPLAY */
     if (command === "play" || command === "p" || command === "scplay" || command === "sc") {
-      if (!voiceChannel) return await msg.reply("❌ Bạn phải vào phòng voice trước.");
-      if (!query) return await msg.reply("❌ Dùng: `B.play <tên bài/URL>` hoặc `B.sc <tên bài hát SoundCloud>`");
+      if (!voiceChannel) return await reply("❌ Bạn phải vào phòng voice trước.");
+      if (!query) return await reply("❌ Dùng: `B.play <tên bài/URL>` hoặc `B.sc <tên bài hát SoundCloud>`");
 
       const started = Date.now();
       const mark = stage => console.log(`[play ${msg.id}] ${stage} +${Date.now()-started}ms ws=${client.ws.ping}ms`);
       mark("received");
-      const status = msg.reply("🔎 Đang tìm và tải nhạc...").then(message => {
+      const status = reply("🔎 Đang tìm và tải nhạc...").then(message => {
         mark("reply");
         return message;
       }).catch(error => console.warn("Status failed:", error.message));
-      const update = async payload => {
+      const update = async ({ content }) => {
+        const payload = notice(content);
         const message = await status;
         try {
           if (message) await message.edit(payload);
-          else await msg.reply(payload);
+          else await reply(payload);
         } catch (error) {
           console.warn("Update failed:", error.message);
         }
@@ -480,7 +454,7 @@ client.on(Events.MessageCreate, async (msg) => {
       }
     }
 
-    if (!player) return await msg.reply("❌ Hiện tại bot chưa hoạt động trong Server này.");
+    if (!player) return await reply("❌ Hiện tại bot chưa hoạt động trong Server này.");
 
     // Helper kiểm tra quyền sở hữu bài hát cho các lệnh văn bản
     const checkRequesterPermission = () => {
@@ -494,72 +468,75 @@ client.on(Events.MessageCreate, async (msg) => {
 
     /* PAUSE */
     if (command === "pause") {
-      if (!player.isPlaying) return await msg.reply("❌ Nhạc không đang phát.");
+      if (!player.isPlaying) return await reply("❌ Nhạc không đang phát.");
       const check = checkRequesterPermission();
-      if (!check.allowed) return await msg.reply(check.reason);
+      if (!check.allowed) return await reply(check.reason);
 
       await player.pause();
-      return await msg.reply("⏸️ Đã tạm dừng.");
+      return await reply("⏸️ Đã tạm dừng.");
     }
 
     /* RESUME */
     if (command === "resume") {
-      if (!player.isPaused) return await msg.reply("❌ Nhạc đang phát rồi.");
+      if (!player.isPaused) return await reply("❌ Nhạc đang phát rồi.");
       const check = checkRequesterPermission();
-      if (!check.allowed) return await msg.reply(check.reason);
+      if (!check.allowed) return await reply(check.reason);
 
       await player.resume();
-      return await msg.reply("▶️ Đã phát tiếp.");
+      return await reply("▶️ Đã phát tiếp.");
     }
 
     /* SKIP */
     if (command === "skip" || command === "s") {
-      if (!voiceChannel) return await msg.reply("❌ Bạn phải vào phòng voice để sử dụng lệnh này.");
+      if (!voiceChannel) return await reply("❌ Bạn phải vào phòng voice để sử dụng lệnh này.");
       const check = checkRequesterPermission();
-      if (!check.allowed) return await msg.reply(check.reason);
+      if (!check.allowed) return await reply(check.reason);
 
       await player.skip();
-      return await msg.reply(`⏭️ **${msg.author.displayName}** đã bỏ qua bài hát!`);
+      return await reply(`⏭️ **${msg.author.displayName}** đã bỏ qua bài hát!`);
     }
 
     /* STOP */
     if (command === "stop") {
       const check = checkRequesterPermission();
-      if (!check.allowed) return await msg.reply(check.reason);
+      if (!check.allowed) return await reply(check.reason);
 
       await player.stop();
-      return await msg.reply("⏹️ Đã dừng nhạc.");
+      return await reply("⏹️ Đã dừng nhạc.");
     }
 
     /* VOLUME */
     if (command === "volume" || command === "vol") {
       const vol = Number.parseInt(query, 10);
-      if (Number.isNaN(vol) || vol < 0 || vol > 200) return await msg.reply("❌ Volume từ 0 đến 200.");
+      if (Number.isNaN(vol) || vol < 0 || vol > 200) return await reply("❌ Volume từ 0 đến 200.");
       player.setVolume(vol);
-      return await msg.reply(`🔊 Volume: **${vol}%**`);
+      return await reply(`🔊 Volume: **${vol}%**`);
     }
 
     /* CLARITY / FILTER */
     if (command === "clarity" || command === "filter") {
       if (!player.currentTrack && !player.isPlaying) {
-        return await msg.reply("❌ Không có bài hát nào đang phát để áp dụng bộ lọc.");
+        return await reply("❌ Không có bài hát nào đang phát để áp dụng bộ lọc.");
       }
       await applyClarity(player);
-      return await msg.reply("✨ Đã bật **Clarity EQ** – dải âm thanh đã được tối ưu!");
+      return await reply("✨ Đã bật **Clarity EQ** – dải âm thanh đã được tối ưu!");
     }
 
     /* QUEUE */
     if (command === "queue" || command === "q") {
       const tracks = player.upcomingTracks?.slice(0, 10) || [];
-      const queueList = tracks.length ? tracks.map((t, i) => `**${i + 1}.** ${t.title}`).join("\n") : "Hàng đợi trống.";
-      return await msg.reply({ embeds: [new EmbedBuilder().setTitle("🎶 Hàng đợi").setDescription(queueList.slice(0, 4096))] });
+      const list = tracks.map((t, i) => `\`${String(i+1).padStart(2,'0')}\`  ${String(t.title || 'Không rõ').slice(0, 100)}  ·  ${formatDuration(t.duration)}`);
+      const queue = card(`🎶  Hàng đợi  ·  ${player.upcomingTracks?.length || 0} bài`)
+        .setDescription(list.join('\n') || 'Chưa có bài tiếp theo. Thêm nhạc với `B.p <tên bài>`.')
+        .setFooter({ text: 'Tối đa 10 bài tiếp theo   •   B.np để xem bài hiện tại' });
+      return await reply({ embeds: [queue] });
     }
 
     /* NOW PLAYING */
     if (command === "nowplaying" || command === "np") {
       const track = player.currentTrack;
-      if (!track) return await msg.reply("❌ Không có bài nào đang phát.");
-      return await msg.reply(`🎵 Đang phát: **${String(track.title || "Không rõ").slice(0, 1900)}**`);
+      if (!track) return await reply("❌ Không có bài nào đang phát.");
+      return await reply({ embeds: [song(track, client.users.cache.get(track.requestedBy)?.username || track.requestedBy, player.isPaused)] });
     }
 
   } catch (error) {
