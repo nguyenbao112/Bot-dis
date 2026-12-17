@@ -1,0 +1,72 @@
+import {ChannelType,Events,MessageFlags} from 'discord.js';
+import {readFileSync,writeFileSync,renameSync} from 'node:fs';
+import {MUSIC_ADMIN_ID} from './core.js';
+const names={play:'Phát nhạc theo tên hoặc URL',soundcloud:'Tìm trên SoundCloud',playnext:'Ưu tiên bài tiếp theo',pause:'Tạm dừng',resume:'Tiếp tục phát',skip:'Bỏ qua bài',stop:'Dừng nhạc',previous:'Quay lại bài trước',replay:'Phát lại từ đầu',seek:'Tua đến một vị trí',nowplaying:'Xem bài hiện tại',queue:'Xem hàng đợi',shuffle:'Trộn hàng đợi',remove:'Xóa một bài chờ',clear:'Xóa hàng đợi',history:'Lịch sử nghe',loop:'Chọn chế độ lặp',autoplay:'Tự phát bài liên quan',volume:'Điều chỉnh âm lượng',filter:'Chọn hiệu ứng',clarity:'Bật Clarity',normalize:'Cân bằng âm lượng',crossfade:'Chuyển tiếp giữa các bài',gapless:'Tải trước bài kế tiếp',join:'Vào phòng thoại',leave:'Rời phòng thoại','247':'Chế độ thường trực',ping:'Độ trễ và tài nguyên',help:'Hướng dẫn nghe nhạc',setup:'Chọn kênh nhận tên bài hoặc link',settings:'Xem hoặc đổi cách nhận lệnh'};
+const choices=(values)=>values.map(value=>({name:({on:'Bật',off:'Tắt',status:'Xem trạng thái',track:'Một bài',queue:'Hàng đợi',original:'Nguyên bản'})[value]||value,value}));
+const opt=(name,description,values,required=true)=>({type:3,name,description,required,...(values?{choices:choices(values)}:{})});
+function options(c){
+  if(['play','soundcloud','playnext'].includes(c))return [{...opt('bai_hat','Tên bài hoặc đường dẫn'),maxLength:1500}];
+  if(c==='seek')return [opt('moc','Số giây hoặc phút:giây')];
+  if(['volume','remove'].includes(c))return [{type:4,name:c==='volume'?'muc':'vi_tri',description:c==='volume'?'0 đến 200':'Số thứ tự từ 1',required:true,minValue:c==='volume'?0:1,...(c==='volume'?{maxValue:200}:{})}];
+  if(c==='setup')return [{type:7,name:'kenh',description:'Kênh văn bản riêng cho nhạc',required:true,channelTypes:[ChannelType.GuildText]}];
+  if(c==='settings')return ['prefix','requests','slash'].map(x=>opt(x,{prefix:'Lệnh B.',requests:'Nhận tên bài trong kênh đã chọn',slash:'Lệnh / (trừ setup và settings)'}[x],['on','off'],false));
+  const modes={loop:['track','queue','off'],filter:['original','clarity','bass','lofi','nightcore','vaporwave'],crossfade:['off','1','2','3','4','5','6','7','8'],normalize:['on','off'],gapless:['on','off'],autoplay:['on','off','status'],'247':['on','off','status']};
+  return modes[c]?[opt('che_do','Chọn chế độ',modes[c],!['247','autoplay'].includes(c))]:[];
+}
+export const commands=Object.entries(names).map(([name,description])=>({name,description,type:1,contexts:[0],options:options(name)}));
+export function parseMessage(m,cfg){
+  if(!m.guildId||m.author.bot||m.webhookId||m.system)return;
+  const text=m.content.trim();
+  if(/^b\./i.test(text)){
+    if(!cfg.prefix)return;
+    const [cmd,...words]=text.slice(2).trim().split(/\s+/);
+    return [cmd.toLowerCase(),words.join(' ')];
+  }
+  if(cfg.requests && cfg.channel===m.channelId && text && !text.startsWith('/') && text.length<=1500 && m.member?.voice?.channelId)return ['play',text];
+}
+export function install(client,run){
+  const file=process.env.MUSIC_SETTINGS_PATH||'.music-settings.json';
+  let store={};
+  try{store=JSON.parse(readFileSync(file,'utf8'))}catch(e){if(e.code!=='ENOENT')throw e}
+  const config=id=>store[id]??{prefix:true,slash:true,requests:false};
+  client.on(Events.MessageCreate,m=>{const args=parseMessage(m,config(m.guildId));if(args)return run(m,...args)});
+  client.once(Events.ClientReady,async()=>{
+    try{
+      const api=client.application.commands;
+      const existing=await api.fetch();
+      for(const def of commands){
+        const old=existing.find(x=>x.name===def.name && x.type===1);
+        if(!old || !old.equals(def) || old.contexts?.join()!=='0')await api.create(def);
+      }
+      console.log(`Đã đồng bộ ${commands.length} lệnh slash`);
+    }catch(e){console.error('Slash sync failed:',e.message)}
+  });
+  client.on(Events.InteractionCreate,async i=>{
+    if(!i.isChatInputCommand()||!i.inCachedGuild()||!Object.hasOwn(names,i.commandName))return;
+    const c=i.commandName, admin=['setup','settings'].includes(c);
+    try{
+      const cfg={...config(i.guildId)};
+      if(!admin&&!cfg.slash)return await i.reply({content:'Lệnh / đang tắt. Dùng B.help.',flags:MessageFlags.Ephemeral});
+      await i.deferReply(admin||['help','ping'].includes(c)?{flags:MessageFlags.Ephemeral}:{});
+      if(admin){
+        if(i.user.id!==MUSIC_ADMIN_ID)return await i.editReply('🔒 Chỉ Music Admin có thể cấu hình.');
+        if(c==='setup'){
+          const channel=i.options.getChannel('kenh',true);
+          if(!channel.permissionsFor(i.guild.members.me)?.has(['ViewChannel','SendMessages','EmbedLinks']))return await i.editReply('Bot cần quyền xem, gửi tin và nhúng liên kết trong kênh này.');
+          cfg.channel=channel.id;cfg.requests=true;
+        }else for(const x of i.options.data)if(['slash','requests','prefix'].includes(x.name))cfg[x.name]=x.value==='on';
+        if(!cfg.slash&&!cfg.prefix)return await i.editReply('Hãy giữ ít nhất một cách điều khiển: / hoặc B.');
+        if(cfg.requests&&!cfg.channel)return await i.editReply('Chọn kênh bằng /setup trước.');
+        if(i.options.data.length){
+          const next={...store,[i.guildId]:cfg};
+          writeFileSync(file+'.tmp',JSON.stringify(next),{mode:0o600});renameSync(file+'.tmp',file);store=next;
+        }
+        const state=x=>x?'Bật':'Tắt';
+        return await i.editReply(`🎧 **Cách nhận lệnh**\n/ · ${state(cfg.slash)}\nB. · ${state(cfg.prefix)}\nTên bài và link · ${state(cfg.requests)} ${cfg.channel?`<#${cfg.channel}>`:''}`);
+      }
+      const msg={guildId:i.guildId,guild:i.guild,id:i.id,author:i.user,member:i.member,channel:i.channel,createdTimestamp:i.createdTimestamp,reply:data=>i.editReply(data)};
+      await run(msg,c==='soundcloud'?'scplay':c,String(i.options.data[0]?.value??(['247','autoplay'].includes(c)?'status':'')));
+      if(!i.replied)await i.editReply('Không thể xử lý lệnh lúc này.');
+    }catch(e){console.warn('Slash:',e.message);if(i.deferred&&!i.replied)await i.editReply('Không thể xử lý lệnh.').catch(()=>{});}
+  });
+}

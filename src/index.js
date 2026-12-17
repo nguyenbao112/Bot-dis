@@ -1,3 +1,4 @@
+import {install} from "./hybrid.js";
 import {panel,action} from "./panel.js";
 import {options,configure,filter,prioritize,watch} from "./audio.js";
 import { controls, control } from "./controls.js";
@@ -234,18 +235,8 @@ manager.on("playerError", (player, error, track) => {
    MESSAGE COMMAND
 ========================================================= */
 
-client.on(Events.MessageCreate, async (msg) => {
+install(client,async (msg,command,query) => {
   try {
-    if (!msg.guildId || msg.author.bot) return;
-
-    // Kiểm tra tiền tố lệnh B. hoặc b.
-    const prefix = "B.";
-    if (!msg.content.toLowerCase().startsWith(prefix.toLowerCase())) return;
-
-    const parts = msg.content.slice(prefix.length).trim().split(/\s+/);
-    const command = parts.shift()?.toLowerCase();
-    const query = parts.join(" ").trim();
-
     const musicCommands = [...controls,
       "normalize", "crossfade", "gapless", "playnext", "pn", "help", "h", "play", "p", "scplay", "sc", "pause", "resume",
       "skip", "s", "stop", "volume", "vol", "filter", "clarity",
@@ -273,7 +264,7 @@ client.on(Events.MessageCreate, async (msg) => {
     }
     if (command === 'help' || command === 'h') {
       const helpEmbed = card('🎧  Trình phát nhạc')
-        .setDescription('Thử `B.p Nơi này có anh` hoặc dán link sau `B.p`.')
+        .setDescription('Dùng `/play` hoặc `B.p Nơi này có anh`. Trong kênh nhạc đã chọn, chỉ cần gửi tên bài hoặc link khi đang ở voice. Admin: `/setup` · `/settings`.')
         .addFields(
           { name: '01   /   Chọn nhạc', value: '`B.p` Tìm hoặc phát từ link  ·  `B.sc` Tìm trên SoundCloud\n`B.np` Bài hiện tại  ·  `B.q` Hàng đợi' },
           { name: '02   /   Điều khiển', value: '`B.pause` Tạm dừng  ·  `B.resume` Phát tiếp\n`B.skip` Bỏ qua  ·  `B.stop` Dừng phát' },

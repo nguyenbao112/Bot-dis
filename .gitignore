@@ -2,3 +2,5 @@ node_modules/
 .env
 .env.*
 *.log
+
+.music-settings.json*
