@@ -1,0 +1,10 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {health,shouldLeave,linkCache} from '../src/runtime.js';
+for(const [e,i,t] of [[true,false,180000],[false,true,300000]]) test(`timeout ${t}`,()=>{const s={};shouldLeave(s,e,i,0);assert(!shouldLeave(s,e,i,t-1));assert(shouldLeave(s,e,i,t));});
+test('247 resets both timers',()=>{const s={};shouldLeave(s,true,true,0);s.keep=true;assert(!shouldLeave(s,true,true,400000));s.keep=false;assert(!shouldLeave(s,true,true,500000));});
+test('return cancels timers',()=>{const s={};shouldLeave(s,true,true,0);shouldLeave(s,false,false,500);assert(!shouldLeave(s,true,true,500000));});
+test('health',()=>{assert.equal(health('/ready',false,false),503);assert.equal(health('/live',false,false),200);assert.equal(health('/health',true,false),200);assert.equal(health('/ready',true,true),503)});
+const url='https://on.soundcloud.com/a';
+test('merge links',async()=>{let n=0;const f=linkCache(()=>++n);await Promise.all([f(url),f(url)]);assert.equal(n,1)});
+test('breaker recovery',async()=>{let now=0,n=0;const f=linkCache(()=>{n++;throw Error()},()=>now);for(let i=0;i<5;i++)await f(url);assert.equal(n,4);now=30001;await f(url);assert.equal(n,5)});

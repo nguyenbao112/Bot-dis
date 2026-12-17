@@ -1,3 +1,9 @@
+import {panel,action} from "./panel.js";
+import {options,configure,filter,prioritize,watch} from "./audio.js";
+import { controls, control } from "./controls.js";
+import { request } from "./match.js";
+import {shouldLeave,linkCache,health} from "./runtime.js";
+import { MUSIC_ADMIN_ID, canControl, guildQueue, eventGuard } from "./core.js";
 import "dotenv/config";
 import { monitorEventLoopDelay, performance } from "node:perf_hooks";
 import http from "http";
@@ -26,8 +32,8 @@ import { InfinityPlugin } from "@ziplayer/infinity";
    CONFIG
 ========================================================= */
 
-const MUSIC_ADMIN_ID = "1243061570247069696";
-const canControl = (track, id) => Boolean(track && id && (id === MUSIC_ADMIN_ID || track.requestedBy === id));
+const acceptEvent = eventGuard();
+const enqueue = guildQueue();
 const denied = "🔒 Chỉ người yêu cầu bài hiện tại hoặc quản trị viên nhạc mới được điều khiển.";
 
 const TOKEN = process.env.DISCORD_TOKEN || process.env.TOKEN;
@@ -85,25 +91,52 @@ const manager = new PlayerManager({
    HELPER: RESOLVE SHORT LINK SOUNDCLOUD & FORMAT TIME
 ========================================================= */
 
-const resolveUrl = (url) => {
-  return new Promise((resolve) => {
-    if (!/^https:\/\/on\.soundcloud\.com\//i.test(url)) return resolve(url);
-
-    const clientReq = https.get(url, (res) => {
-      res.resume();
-      if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
-        return resolve(res.headers.location.split("?")[0]);
-      }
-      resolve(url);
-    });
-
-    clientReq.on("error", () => resolve(url));
-    clientReq.setTimeout(5000, () => {
-      clientReq.destroy();
-      resolve(url);
-    });
+const resolveUrl = linkCache(url => new Promise((resolve,reject)=>{
+  const req=https.get(url,{signal:AbortSignal.timeout(4000)},res=>{
+    res.resume();
+    if(res.statusCode>=500) return reject(Error('SoundCloud unavailable'));
+    try {
+      const link=new URL(res.headers.location || url,url);
+      resolve(link.protocol==='https:' && /(^|\.)soundcloud\.com$/i.test(link.hostname) ? link.href : url);
+    } catch { resolve(url); }
   });
-};
+  req.on('error',reject);
+}));
+let closing=false;
+const sessions=new Map();
+function session(id){
+  if(!sessions.has(id)) sessions.set(id,{keep:false,busy:0});
+  return sessions.get(id);
+}
+function inspect(id,state){
+  const channel=client.guilds.cache.get(id)?.members.me?.voice.channel;
+  const p=manager.get(id);
+  if(!channel || !p){
+    state.empty=state.idle=null;
+    if(!state.busy && !state.keep) sessions.delete(id);
+    return;
+  }
+  const empty=!channel.members.some(m=>!m.user.bot);
+  const idle=!p.currentTrack && !p.isPlaying && !p.isPaused && !p.upcomingTracks?.length && !state.busy;
+  if(shouldLeave(state,empty,idle,Date.now()) && !state.busy){
+    sessions.delete(id);
+    closePanel(id);
+    Promise.resolve(manager.destroy(id)).catch(e=>console.warn(e.message));
+  }
+}
+client.on(Events.VoiceStateUpdate,(_,next)=>{
+  const id=next.guild.id;
+  if(sessions.has(id)) inspect(id,session(id));
+});
+client.on(Events.GuildDelete,g=>{sessions.delete(g.id);audioSettings.delete(g.id);closePanel(g.id);});
+const monitor=setInterval(()=>{
+  if(client.isReady()) for(const [id,state] of sessions) inspect(id,state);
+  const limit=Number(process.env.RAM_LIMIT_MB);
+  if(limit>0 && process.memoryUsage().rss>limit*1048576*0.8){
+    resolveUrl.clear();
+    console.warn('RAM > 80%: cleared link cache');
+  }
+},5000);
 
 const formatDuration = (ms) => {
   if (!ms || Number.isNaN(ms)) return "Trực tiếp / Chưa rõ";
@@ -131,20 +164,7 @@ client.once(Events.ClientReady, (readyClient) => {
    EQUALIZER / FILTER
 ========================================================= */
 
-const applyClarity = async (player) => {
-  if (!player) return false;
-
-  try {
-    if (player.filter && typeof player.filter.applyFilter === "function") {
-      await player.filter.applyFilter("trebleboost");
-    }
-    return true;
-  } catch (error) {
-    console.warn("⚠️ Bỏ qua lỗi áp dụng EQ:", error?.message || error);
-    return true;
-  }
-};
-
+const audioSettings=new Map();
 /* =========================================================
    EVENTS
 ========================================================= */
@@ -154,125 +174,53 @@ function notice(text) {
   const color = /^(❌|🔒)/u.test(text) ? 0xff7187 : /^(🔎|🏓)/u.test(text) ? 0x9985ff : 0x42d9b0;
   return { embeds: [new EmbedBuilder().setColor(color).setDescription(text.slice(0, 3900))], allowedMentions: { parse: [], repliedUser: false } };
 }
-function song(track, user, paused = false) {
-  const embed = card(String(track?.title || 'Chưa rõ tên bài').slice(0, 250))
-    .setAuthor({ name: paused ? '⏸  TẠM DỪNG' : '♫  ĐANG PHÁT' })
-    .addFields({ name: 'Thời lượng', value: formatDuration(track?.duration), inline: true },
-      { name: 'Yêu cầu bởi', value: String(user || 'Ẩn danh').slice(0, 128), inline: true })
-    .setFooter({ text: 'B.q  ·  Hàng đợi     /     B.help  ·  Lệnh nhạc' });
-  for (const [link, method] of [[track?.url, 'setURL'], [track?.thumbnail, 'setThumbnail']]) {
-    try {
-      const url = new URL(link);
-      if (['https:', 'http:'].includes(url.protocol) && url.href.length <= 2048) embed[method](url.href);
-    } catch { /* Nguồn nhạc có thể thiếu liên kết hoặc ảnh. */ }
-  }
-  return embed;
+const panels=new Map();
+const render=(p,t)=>panel(p,t,client.users.cache.get(t.requestedBy)?.username||t.requestedBy,sessions.get(p.guildId)?.keep);
+function closePanel(id){
+  const state=panels.get(id);
+  if(!state)return;
+  panels.delete(id);
+  clearInterval(state.timer);
+  state.collector?.stop();
+  state.message?.delete().catch(()=>state.message.edit({components:[]}).catch(()=>{}));
 }
-
-manager.on("trackStart", async (player, track) => {
-  console.log(`[${player.guildId}] ▶️ Đang phát: ${track?.title || "Unknown"}`);
-  await applyClarity(player);
-
-  // Xóa bảng Now Playing cũ nếu có
-  if (player.nowPlayingMessage) {
-    try {
-      await player.nowPlayingMessage.delete();
-    } catch (e) {}
-    player.nowPlayingMessage = null;
-  }
-
-  // Tải thông tin người yêu cầu bài hát
-  const requesterName = client.users.cache.get(track?.requestedBy)?.username ?? track?.requestedBy ?? "Unknown";
-
-  const textChannel = player.textChannel || client.channels.cache.get(player.textChannelId);
-  if (!textChannel) return;
-
-  const embed = song(track, requesterName);
-  const row = new ActionRowBuilder().addComponents(
-    new ButtonBuilder()
-      .setCustomId("btn_pause_resume")
-      .setLabel("Tạm dừng / Phát tiếp")
-      .setEmoji("⏯️")
-      .setStyle(ButtonStyle.Secondary),
-    new ButtonBuilder()
-      .setCustomId("btn_skip")
-      .setLabel("Bỏ qua")
-      .setEmoji("⏭️")
-      .setStyle(ButtonStyle.Primary),
-    new ButtonBuilder()
-      .setCustomId("btn_stop")
-      .setLabel("Kết thúc")
-      .setEmoji("⏹️")
-      .setStyle(ButtonStyle.Danger)
-  );
-
-  try {
-    const response = await textChannel.send({
-      embeds: [embed],
-      components: [row],
+manager.on('trackStart',async(p,t)=>{
+  const id=p.guildId, channel=p.textChannel||client.channels.cache.get(p.textChannelId);
+  closePanel(id);
+  if(!channel||!t)return;
+  const state={}; panels.set(id,state);
+  const valid=()=>panels.get(id)===state && manager.get(id)===p && !!p.currentTrack;
+  try{
+    const data=render(p,t);
+    const m=await channel.send(data);
+    if(!valid()){await m.delete().catch(()=>{});return;}
+    state.message=m;
+    let last=JSON.stringify(data),editing=false;
+    async function refresh(){
+      if(!valid()){if(panels.get(id)===state)closePanel(id);return;}
+      if(editing)return;
+      editing=true;
+      try{
+        const payload=render(p,t), key=JSON.stringify(payload);
+        if(key!==last){await m.edit(payload);last=key;}
+      }catch(e){console.warn('Panel:',e.message);}finally{editing=false;}
+    }
+    state.timer=setInterval(refresh,20000);
+    const collector=state.collector=m.createMessageComponentCollector();
+    collector.on('end',()=>{if(panels.get(id)===state)closePanel(id)});
+    collector.on('collect',async i=>{
+      if(!acceptEvent(i.id))return;
+      try{
+        await i.deferUpdate();
+        const text=await enqueue(id,()=>valid()?action(p,i):'Bảng đã hết hiệu lực.');
+        if(text)await i.followUp({content:text,ephemeral:true,allowedMentions:{parse:[]}});
+        await refresh();
+      }catch(e){console.warn('Panel action:',e.message);if(i.deferred)await i.followUp({content:'Không thể thực hiện lúc này.',ephemeral:true}).catch(()=>{});}
     });
-
-    player.nowPlayingMessage = response;
-
-    const collector = response.createMessageComponentCollector({
-      componentType: ComponentType.Button,
-      time: track?.duration || 3600000,
-    });
-
-    collector.on("collect", async (interaction) => {
-      try {
-        const p = manager.get(player.guildId);
-        if (!p) {
-          return await interaction.reply({ content: "❌ Không tìm thấy trình phát nhạc.", ephemeral: true });
-        }
-
-        if (p.nowPlayingMessage?.id !== response.id || !p.currentTrack) {
-          return await interaction.reply({ content: "Bảng điều khiển đã hết hiệu lực.", ephemeral: true });
-        }
-        if (!canControl(p.currentTrack, interaction.user.id)) {
-          return await interaction.reply({
-            content: denied,
-            ephemeral: true
-          });
-        }
-
-        if (interaction.customId === "btn_pause_resume") {
-          if (p.isPaused) {
-            await p.resume();
-            await interaction.reply({ content: "▶️ Đã tiếp tục phát nhạc.", ephemeral: true });
-          } else {
-            await p.pause();
-            await interaction.reply({ content: "⏸️ Đã tạm dừng phát nhạc.", ephemeral: true });
-          }
-        } else if (interaction.customId === "btn_skip") {
-          await interaction.deferUpdate();
-          await p.skip();
-        } else if (interaction.customId === "btn_stop") {
-          await p.stop();
-          await interaction.reply({ content: "⏹️ Đã dừng phát nhạc và xóa hàng đợi.", ephemeral: true });
-        }
-      } catch (error) {
-        console.error("Button interaction failed:", error);
-      }
-    });
-  } catch (err) {
-    console.error("❌ Error sending Now Playing embed:", err);
-  }
+  }catch(e){if(panels.get(id)===state)closePanel(id);console.warn('Panel:',e.message);}
 });
-
-manager.on("trackEnd", (player, track) => {
-  console.log(`[${player.guildId}] ⏹️ Kết thúc: ${track?.title || "Unknown"}`);
-});
-
-manager.on("queueEnd", async (player) => {
-  console.log(`[${player.guildId}] 📭 Hàng đợi đã hết.`);
-  if (player.nowPlayingMessage) {
-    try {
-      await player.nowPlayingMessage.delete();
-    } catch (e) {}
-    player.nowPlayingMessage = null;
-  }
-});
+manager.on('trackEnd',p=>closePanel(p.guildId));
+manager.on('queueEnd',p=>closePanel(p.guildId));
 
 manager.on("playerError", (player, error, track) => {
   console.error("========================================");
@@ -298,15 +246,16 @@ client.on(Events.MessageCreate, async (msg) => {
     const command = parts.shift()?.toLowerCase();
     const query = parts.join(" ").trim();
 
-    const musicCommands = [
-      "help", "h", "play", "p", "scplay", "sc", "pause", "resume", 
-      "skip", "s", "stop", "volume", "vol", "filter", "clarity", 
-      "queue", "q", "nowplaying", "np", "join", "leave", "ping"
+    const musicCommands = [...controls,
+      "normalize", "crossfade", "gapless", "playnext", "pn", "help", "h", "play", "p", "scplay", "sc", "pause", "resume",
+      "skip", "s", "stop", "volume", "vol", "filter", "clarity",
+      "queue", "q", "nowplaying", "np", "join", "leave", "247", "ping"
     ];
 
     if (!musicCommands.includes(command)) return;
 
     const reply = value => msg.reply(typeof value === "string" ? notice(value) : value);
+    if (closing || !acceptEvent(msg.id)) return;
     const received = Date.now();
     const delivery = received - msg.createdTimestamp;
     console.log(`[cmd ${msg.id}] ${command} delivery≈${delivery}ms`);
@@ -329,7 +278,10 @@ client.on(Events.MessageCreate, async (msg) => {
           { name: '01   /   Chọn nhạc', value: '`B.p` Tìm hoặc phát từ link  ·  `B.sc` Tìm trên SoundCloud\n`B.np` Bài hiện tại  ·  `B.q` Hàng đợi' },
           { name: '02   /   Điều khiển', value: '`B.pause` Tạm dừng  ·  `B.resume` Phát tiếp\n`B.skip` Bỏ qua  ·  `B.stop` Dừng phát' },
           { name: '03   /   Âm thanh', value: '`B.vol 80` Âm lượng (0–200)  ·  `B.clarity` Làm rõ âm' },
-          { name: '04   /   Phòng thoại', value: '`B.join` Vào phòng  ·  `B.leave` Rời phòng  ·  `B.ping` Độ trễ' })
+          { name: 'Âm thanh nâng cao', value: '`B.pn <bài>` · `B.autoplay on|off` · `B.filter bass|clarity|lofi|nightcore|vaporwave|original`\nAdmin: `B.normalize on|off` · `B.crossfade 1–8|off` · `B.gapless on|off` (tải trước)' },
+          { name: 'Tua và lặp', value: '`B.seek 1:30` · `B.replay` · `B.prev` · `B.loop track|queue|off`' },
+          { name: 'Hàng đợi', value: '`B.shuffle` · `B.history` · `B.remove 3` · `B.clear` (Admin)' },
+          { name: '04   /   Phòng thoại', value: '`B.join` Vào phòng  ·  `B.leave` Rời phòng  ·  `B.ping` Độ trễ · `B.247 status` Chế độ 24/7' })
         .setFooter({ text: 'YouTube   •   Spotify   •   SoundCloud   •   Infinity' });
       return await reply({ embeds: [helpEmbed] });
     }
@@ -337,7 +289,31 @@ client.on(Events.MessageCreate, async (msg) => {
     const voiceChannel = msg.member?.voice?.channel;
 
     let player = manager.get(msg.guildId);
+    if(['normalize','crossfade','gapless'].includes(command)){
+      if(msg.author.id!==MUSIC_ADMIN_ID)return await reply('🔒 Chỉ Music Admin.');
+      const cfg=audioSettings.get(msg.guildId)??{};
+      const text=configure(cfg,command,query.toLowerCase());
+      audioSettings.set(msg.guildId,cfg);
+      return await reply(text);
+    }
+    if(command==='247'){
+      const mode=query.toLowerCase();
+      if(!['','status','on','off'].includes(mode)) return await reply('❌ B.247 on | off | status');
+      const state=session(msg.guildId);
+      if(mode!=='status'){
+        if(msg.author.id!==MUSIC_ADMIN_ID) return await reply('🔒 Chỉ Music Admin có thể bật/tắt 24/7.');
+        state.keep=mode ? mode==='on' : !state.keep;
+        state.empty=state.idle=null;
+      }
+      return await reply(state.keep?'♾️ 24/7 bật · Không tự rời phòng.':'🌙 24/7 tắt · Rời khi trống 3 phút hoặc hết nhạc 5 phút.');
+    }
 
+    const botRoom=msg.guild?.members.me?.voice.channelId;
+    if(command==='leave' && sessions.get(msg.guildId)?.keep && msg.author.id!==MUSIC_ADMIN_ID)
+      return await reply('🔒 Chỉ Music Admin có thể cho bot rời phòng khi bật 24/7.');
+    if(botRoom && botRoom!==voiceChannel?.id && msg.author.id!==MUSIC_ADMIN_ID &&
+        !['q','queue','np','nowplaying','history'].includes(command))
+      return await reply('🔒 Hãy vào cùng phòng thoại với bot.');
     if (["leave", "volume", "vol", "clarity", "filter"].includes(command) &&
         player?.currentTrack && !canControl(player.currentTrack, msg.author.id)) {
       return await reply(denied);
@@ -347,7 +323,7 @@ client.on(Events.MessageCreate, async (msg) => {
       if (!player) {
         player = await manager.create(msg.guildId, {
           volume: 100,
-          loudnessNormalization: { enabled: false },
+          ...options(audioSettings.get(msg.guildId)),
           antiStuck: {
             enabled: true,
             maxRetries: 3,
@@ -359,10 +335,7 @@ client.on(Events.MessageCreate, async (msg) => {
           leaveOnEnd: false,
           extractorTimeout: 60000,
           lowPerformance: false,
-          preload: {
-            enabled: true,
-            autoDisableInLowPerformance: true,
-          },
+
         });
       }
       player.textChannel = msg.channel;
@@ -376,8 +349,9 @@ client.on(Events.MessageCreate, async (msg) => {
       try {
         const activePlayer = await getOrCreatePlayer();
         if (!activePlayer.connection) {
-          await activePlayer.connect(voiceChannel, { selfDeaf: true });
+          watch(activePlayer, await activePlayer.connect(voiceChannel, { selfDeaf: true }),()=>manager.get(msg.guildId));
         }
+        session(msg.guildId);
         return await reply(`📌 Đã vào **${voiceChannel.name}**`);
       } catch (error) {
         return await reply("❌ Không thể vào voice.");
@@ -388,12 +362,16 @@ client.on(Events.MessageCreate, async (msg) => {
     if (command === "leave") {
       if (!player) return await reply("❌ Bot chưa ở trong phòng voice.");
 
-      player.destroy();
+      closePanel(msg.guildId);
+      sessions.delete(msg.guildId);
+      await manager.destroy(msg.guildId);
       return await reply("👋 Bot đã rời phòng voice.");
     }
 
     /* PLAY / SCPLAY */
-    if (command === "play" || command === "p" || command === "scplay" || command === "sc") {
+    const nextSong=["pn","playnext"].includes(command);
+    if(nextSong && msg.author.id!==MUSIC_ADMIN_ID && !canControl(player?.currentTrack,msg.author.id)) return await reply(denied);
+    if (nextSong || command === "play" || command === "p" || command === "scplay" || command === "sc") {
       if (!voiceChannel) return await reply("❌ Bạn phải vào phòng voice trước.");
       if (!query) return await reply("❌ Dùng: `B.play <tên bài/URL>` hoặc `B.sc <tên bài hát SoundCloud>`");
 
@@ -418,54 +396,73 @@ client.on(Events.MessageCreate, async (msg) => {
         mark("query-ready");
         return value;
       }).catch(() => query.trim());
-      let activePlayer;
-      try {
-        activePlayer = await getOrCreatePlayer();
-        if (!activePlayer.connection) {
-          await activePlayer.connect(voiceChannel, { selfDeaf: true });
-        }
-        mark("connected");
-      } catch (error) {
-        console.warn("Voice failed:", error.message);
-        return await update({ content: "❌ Không kết nối được voice." });
-      }
-
-      try {
-        let searchQuery = await resolved;
-        const isUrl = searchQuery.startsWith("http://") || searchQuery.startsWith("https://");
-
-        if ((command === "scplay" || command === "sc") && !isUrl && !searchQuery.startsWith("scsearch:")) {
-          searchQuery = `scsearch:${searchQuery}`;
-        }
-
-        const result = await activePlayer.play(searchQuery, msg.author.id);
-        mark("play-returned");
-
-        if (result?.type === "PLAYLIST" || Array.isArray(result?.tracks)) {
-          const count = result?.tracks?.length || 0;
-          await update({ content: `🎶 Đã thêm playlist **${count} bài** vào hàng đợi.` });
-        } else {
-          // Lấy chính xác bài hát vừa được thêm vào cuối hàng đợi (hoặc bài đang phát nếu là bài đầu tiên)
-          const upcoming = activePlayer.upcomingTracks || [];
-          const addedTrack = upcoming.length > 0 ? upcoming[upcoming.length - 1] : (result?.track || activePlayer.currentTrack);
-          const trackName = addedTrack?.title;
-
-          if (!trackName) {
-            await update({ content: "❌ Không tìm thấy thông tin bài hát từ đường link này." });
-          } else {
-            await update({ content: `🎶 Đã thêm **${trackName}** vào hàng đợi.` });
+      const state=session(msg.guildId);
+      state.busy++;
+      try { return await enqueue(msg.guildId, async () => {
+        player = manager.get(msg.guildId);
+        let activePlayer;
+        try {
+          activePlayer = await getOrCreatePlayer();
+          if (!activePlayer.connection) {
+            watch(activePlayer, await activePlayer.connect(voiceChannel, { selfDeaf: true }),()=>manager.get(msg.guildId));
           }
+          mark("connected");
+        } catch (error) {
+          console.warn("Voice failed:", error.message);
+          return await update({ content: "❌ Không kết nối được voice." });
         }
 
-        return;
-      } catch (error) {
-        console.error("❌ PLAY ERROR:", error);
-        return update({ content: "❌ Không thể tải/phát bài hát này." });
-      }
+        try {
+          let searchQuery = await resolved;
+          const isUrl = searchQuery.startsWith("http://") || searchQuery.startsWith("https://");
+
+          if ((command === "scplay" || command === "sc") && !isUrl && !searchQuery.startsWith("scsearch:")) {
+            searchQuery = `scsearch:${searchQuery}`;
+          }
+
+          if(nextSong && msg.author.id!==MUSIC_ADMIN_ID && (!canControl(activePlayer.currentTrack,msg.author.id) || msg.member.voice.channelId!==msg.guild.members.me?.voice.channelId))return await update({content:denied});
+          const result = await request(activePlayer, searchQuery, msg.author.id,nextSong);
+          if(result.playlistRejected)return await update({content:'❌ B.pn chỉ nhận một bài.'});
+          if(nextSong && result.track && await prioritize(activePlayer,result.track))return await update({content:`⏭️ Tiếp theo: **${result.track.title}**`});
+          if (result.duplicate) return await update({ content: "🎧 Bài đã có trong hàng đợi hoặc đang phát." });
+          mark("play-returned");
+
+          if (result?.type === "PLAYLIST" || Array.isArray(result?.tracks)) {
+            const count = result?.tracks?.length || 0;
+            await update({ content: `🎶 Đã thêm playlist **${count} bài** vào hàng đợi.` });
+          } else {
+            const addedTrack = result.track;
+            const trackName = addedTrack?.title;
+
+            if (!trackName) {
+              await update({ content: "❌ Không tìm thấy thông tin bài hát từ đường link này." });
+            } else {
+              await update({ content: `🎶 Đã thêm **${trackName}** vào hàng đợi.` });
+            }
+          }
+
+          return;
+        } catch (error) {
+          console.error("❌ PLAY ERROR:", error);
+          return update({ content: "❌ Không thể tải/phát bài hát này." });
+        }
+      }); } finally { state.busy--; }
     }
 
     if (!player) return await reply("❌ Hiện tại bot chưa hoạt động trong Server này.");
 
+    if(controls.includes(command)) {
+      try {
+        const result=await enqueue(msg.guildId,()=>{
+          const room=msg.guild.members.me?.voice.channelId;
+          return control(manager.get(msg.guildId),command,query,msg.author.id,Boolean(room && room===msg.member?.voice.channelId));
+        });
+        return await reply(result);
+      } catch(error){
+        console.warn('Control failed:',error.message);
+        return await reply('❌ Không thể thực hiện lệnh lúc này.');
+      }
+    }
     // Helper kiểm tra quyền sở hữu bài hát cho các lệnh văn bản
     const checkRequesterPermission = () => {
       const currentTrack = player.currentTrack;
@@ -528,8 +525,8 @@ client.on(Events.MessageCreate, async (msg) => {
       if (!player.currentTrack && !player.isPlaying) {
         return await reply("❌ Không có bài hát nào đang phát để áp dụng bộ lọc.");
       }
-      await applyClarity(player);
-      return await reply("✨ Đã bật **Clarity EQ** – dải âm thanh đã được tối ưu!");
+
+      return await reply(await filter(player,command==='clarity'?'clarity':query.toLowerCase()));
     }
 
     /* QUEUE */
@@ -546,7 +543,7 @@ client.on(Events.MessageCreate, async (msg) => {
     if (command === "nowplaying" || command === "np") {
       const track = player.currentTrack;
       if (!track) return await reply("❌ Không có bài nào đang phát.");
-      return await reply({ embeds: [song(track, client.users.cache.get(track.requestedBy)?.username || track.requestedBy, player.isPaused)] });
+      return await reply({ embeds: [render(player,track).embeds[0]] });
     }
 
   } catch (error) {
@@ -562,9 +559,19 @@ client.login(TOKEN);
 
 const port = process.env.PORT || 3000;
 
-http.createServer((req, res) => {
-  res.writeHead(200, { "Content-Type": "text/plain" });
-  res.end("Bot Discord Online 24/7!");
-}).listen(port, () => {
-  console.log(`🌐 Web server running on port ${port}`);
-});
+const server=http.createServer((req,res)=>{
+  const ready=client.isReady() && !closing;
+  res.writeHead(health(req.url.split('?')[0],ready,closing),{'Content-Type':'application/json'});
+  res.end(JSON.stringify({ready}));
+}).listen(port);
+async function shutdown(){
+  if(closing)return;
+  closing=true;
+  setTimeout(()=>process.exit(1),10000).unref();
+  for(const id of panels.keys())closePanel(id);
+  clearInterval(monitor);
+  loop.disable();
+  server.close();
+  try { await manager.destroy(); } finally { await client.destroy(); }
+}
+for(const signal of ['SIGTERM','SIGINT']) process.once(signal,shutdown);

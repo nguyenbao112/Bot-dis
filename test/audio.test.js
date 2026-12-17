@@ -1,0 +1,14 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {EventEmitter} from 'node:events';
+import {options,configure,filter,prioritize,watch} from '../src/audio.js';
+import {request} from '../src/match.js';
+import {control} from '../src/controls.js';
+import {MUSIC_ADMIN_ID} from '../src/core.js';
+test('defaults',()=>{assert(!options().crossfade.enabled);assert(!options().loudnessNormalization.enabled);assert(options().preload.enabled)});
+test('fade bounds',()=>{const cfg={};configure(cfg,'crossfade','4');configure(cfg,'crossfade','9');assert.equal(options(cfg).crossfade.durationMs,4000)});
+test('normalization',()=>{const cfg={};configure(cfg,'normalize','on');assert(options(cfg).loudnessNormalization.enabled)});
+test('single only',async()=>assert((await request({search:async()=>({tracks:[{}],playlist:{}})},'x','a',true)).playlistRejected));
+test('replace filter',async()=>{let v='old';await filter({filter:{getFilterString:()=>v,hasFilter:()=>false,clearFilters:()=>{v='';return true},applyFilter:x=>v+=x}},'bass');assert.equal(v,'bassboost')});
+for(const [pos,expected] of [[0,10000],[11000,0]])test('recovery '+pos,async()=>{const c=new EventEmitter();let t=10000,seek=0;const p={currentTrack:{duration:30000},isPlaying:true,getTime:()=>({current:t}),seek:v=>seek=v};watch(p,c,()=>p);const r={status:'ready'},d={status:'disconnected'};c.emit('stateChange',r,d);t=pos;c.emit('stateChange',d,r);await Promise.resolve();assert.equal(seek,expected)});
+test('ZiPlayer move and autoplay',async()=>{const {PlayerManager}=await import('ziplayer');const m=new PlayerManager();try{const p=await m.create('123456789101112131',options());for(const id of ['a','b','c'])p.queue.add({id,url:'https://example.org/'+id,title:id,source:'mock',duration:10000});const t=p.upcomingTracks.at(-1);assert(await prioritize(p,t));assert.equal(p.upcomingTracks[0].id,t.id);await control(p,'autoplay','on',MUSIC_ADMIN_ID,false);assert(p.autoPlay())}finally{await m.destroy()}});

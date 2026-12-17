@@ -1,0 +1,12 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {same,select,request} from '../src/match.js';
+const a={title:'Nơi này có anh',author:'Sơn Tùng',duration:180000}, b={...a,title:a.title+' Remix'};
+test('original',()=>assert.equal(select('noi nay co anh',[b,a]),a));
+test('explicit remix',()=>assert.equal(select('noi nay co anh remix',[a,b]),b));
+test('URL respects provider',()=>assert.equal(select('https://example.org',[b,a]),b));
+test('same recording',()=>assert(same(a,{...a,title:a.title+' Official MV',duration:182000})));
+test('keep alternate versions',()=>assert(!same(a,b)));
+test('unknown artist',()=>assert(!same(a,{...a,author:null})));
+test('skip current',async()=>assert((await request({currentTrack:a,search:async()=>({tracks:[a]})},'test','1')).duplicate));
+test('playlist',async()=>{const result=await request({currentTrack:a,search:async()=>({tracks:[a,b,b],playlist:{}}),play:async r=>r},'test','1');assert.deepEqual(result.tracks,[b])});
