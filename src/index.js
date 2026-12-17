@@ -1,3 +1,5 @@
+import {cleanup} from "./cleanup.js";
+const expire=cleanup();
 import {install} from "./hybrid.js";
 import {panel,action} from "./panel.js";
 import {options,configure,filter,prioritize,watch} from "./audio.js";
@@ -245,7 +247,10 @@ install(client,async (msg,command,query) => {
 
     if (!musicCommands.includes(command)) return;
 
-    const reply = value => msg.reply(typeof value === "string" ? notice(value) : value);
+    const reply = async value => {
+      const sent=await msg.reply(typeof value === "string" ? notice(value) : value);
+      return expire(sent,command,typeof value==='string'?value:'',msg.removeResponse);
+    };
     if (closing || !acceptEvent(msg.id)) return;
     const received = Date.now();
     const delivery = received - msg.createdTimestamp;
@@ -377,8 +382,8 @@ install(client,async (msg,command,query) => {
         const payload = notice(content);
         const message = await status;
         try {
-          if (message) await message.edit(payload);
-          else await reply(payload);
+          if (message) expire(await message.edit(payload),command,content,msg.removeResponse);
+          else await reply(content);
         } catch (error) {
           console.warn("Update failed:", error.message);
         }
