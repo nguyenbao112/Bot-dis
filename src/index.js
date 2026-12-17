@@ -203,34 +203,38 @@ manager.on("trackStart", async (player, track) => {
     });
 
     collector.on("collect", async (interaction) => {
-      const p = manager.get(player.guildId);
-      if (!p) {
-        return interaction.reply({ content: "❌ Không tìm thấy trình phát nhạc.", ephemeral: true });
-      }
-
-      // Phân quyền nút bấm: Chỉ người đã yêu cầu bài hát mới được sử dụng
-      const currentReq = p.currentTrack?.requestedBy;
-      if (currentReq && currentReq !== interaction.user.id) {
-        return interaction.reply({ 
-          content: "🔒 Chỉ người đã yêu cầu bài hát này mới có quyền sử dụng các nút điều khiển!", 
-          ephemeral: true 
-        });
-      }
-
-      if (interaction.customId === "btn_pause_resume") {
-        if (p.isPaused) {
-          p.resume();
-          await interaction.reply({ content: "▶️ Đã tiếp tục phát nhạc.", ephemeral: true });
-        } else {
-          p.pause();
-          await interaction.reply({ content: "⏸️ Đã tạm dừng phát nhạc.", ephemeral: true });
+      try {
+        const p = manager.get(player.guildId);
+        if (!p) {
+          return await interaction.reply({ content: "❌ Không tìm thấy trình phát nhạc.", ephemeral: true });
         }
-      } else if (interaction.customId === "btn_skip") {
-        await interaction.deferUpdate();
-        p.skip();
-      } else if (interaction.customId === "btn_stop") {
-        p.stop();
-        await interaction.reply({ content: "⏹️ Đã dừng phát nhạc và xóa hàng đợi.", ephemeral: true });
+
+        // Phân quyền nút bấm: Chỉ người đã yêu cầu bài hát mới được sử dụng
+        const currentReq = p.currentTrack?.requestedBy;
+        if (p.nowPlayingMessage?.id !== response.id || !currentReq || currentReq !== interaction.user.id) {
+          return await interaction.reply({
+            content: "🔒 Chỉ người đã yêu cầu bài hát này mới có quyền sử dụng các nút điều khiển!",
+            ephemeral: true
+          });
+        }
+
+        if (interaction.customId === "btn_pause_resume") {
+          if (p.isPaused) {
+            await p.resume();
+            await interaction.reply({ content: "▶️ Đã tiếp tục phát nhạc.", ephemeral: true });
+          } else {
+            await p.pause();
+            await interaction.reply({ content: "⏸️ Đã tạm dừng phát nhạc.", ephemeral: true });
+          }
+        } else if (interaction.customId === "btn_skip") {
+          await interaction.deferUpdate();
+          await p.skip();
+        } else if (interaction.customId === "btn_stop") {
+          await p.stop();
+          await interaction.reply({ content: "⏹️ Đã dừng phát nhạc và xóa hàng đợi.", ephemeral: true });
+        }
+      } catch (error) {
+        console.error("Button interaction failed:", error);
       }
     });
   } catch (err) {
@@ -322,7 +326,7 @@ client.on(Events.MessageCreate, async (msg) => {
         )
         .setFooter({ text: "Chúc bạn nghe nhạc vui vẻ!" });
 
-      return msg.reply({ embeds: [helpEmbed] });
+      return await msg.reply({ embeds: [helpEmbed] });
     }
 
     const voiceChannel = msg.member?.voice?.channel;
@@ -358,30 +362,30 @@ client.on(Events.MessageCreate, async (msg) => {
 
     /* JOIN */
     if (command === "join") {
-      if (!voiceChannel) return msg.reply("❌ Bạn phải vào phòng voice trước.");
+      if (!voiceChannel) return await msg.reply("❌ Bạn phải vào phòng voice trước.");
       try {
         const activePlayer = await getOrCreatePlayer();
         if (!activePlayer.connection) {
           await activePlayer.connect(voiceChannel, { selfDeaf: true });
         }
-        return msg.reply(`📌 Đã vào **${voiceChannel.name}**`);
+        return await msg.reply(`📌 Đã vào **${voiceChannel.name}**`);
       } catch (error) {
-        return msg.reply("❌ Không thể vào voice.");
+        return await msg.reply("❌ Không thể vào voice.");
       }
     }
 
     /* LEAVE */
     if (command === "leave") {
-      if (!player) return msg.reply("❌ Bot chưa ở trong phòng voice.");
+      if (!player) return await msg.reply("❌ Bot chưa ở trong phòng voice.");
 
       player.destroy();
-      return msg.reply("👋 Bot đã rời phòng voice.");
+      return await msg.reply("👋 Bot đã rời phòng voice.");
     }
 
     /* PLAY / SCPLAY */
     if (command === "play" || command === "p" || command === "scplay" || command === "sc") {
-      if (!voiceChannel) return msg.reply("❌ Bạn phải vào phòng voice trước.");
-      if (!query) return msg.reply("❌ Dùng: `B.play <tên bài/URL>` hoặc `B.sc <tên bài hát SoundCloud>`");
+      if (!voiceChannel) return await msg.reply("❌ Bạn phải vào phòng voice trước.");
+      if (!query) return await msg.reply("❌ Dùng: `B.play <tên bài/URL>` hoặc `B.sc <tên bài hát SoundCloud>`");
 
       const activePlayer = await getOrCreatePlayer();
 
@@ -390,7 +394,7 @@ client.on(Events.MessageCreate, async (msg) => {
           await activePlayer.connect(voiceChannel, { selfDeaf: true });
         }
       } catch (error) {
-        return msg.reply("❌ Không kết nối được voice.");
+        return await msg.reply("❌ Không kết nối được voice.");
       }
 
       const replyMsg = await msg.reply("🔎 Đang tìm và tải nhạc...");
@@ -433,7 +437,7 @@ client.on(Events.MessageCreate, async (msg) => {
       }
     }
 
-    if (!player) return msg.reply("❌ Hiện tại bot chưa hoạt động trong Server này.");
+    if (!player) return await msg.reply("❌ Hiện tại bot chưa hoạt động trong Server này.");
 
     // Helper kiểm tra quyền sở hữu bài hát cho các lệnh văn bản
     const checkRequesterPermission = () => {
@@ -447,72 +451,72 @@ client.on(Events.MessageCreate, async (msg) => {
 
     /* PAUSE */
     if (command === "pause") {
-      if (!player.isPlaying) return msg.reply("❌ Nhạc không đang phát.");
+      if (!player.isPlaying) return await msg.reply("❌ Nhạc không đang phát.");
       const check = checkRequesterPermission();
-      if (!check.allowed) return msg.reply(check.reason);
+      if (!check.allowed) return await msg.reply(check.reason);
 
-      player.pause();
-      return msg.reply("⏸️ Đã tạm dừng.");
+      await player.pause();
+      return await msg.reply("⏸️ Đã tạm dừng.");
     }
 
     /* RESUME */
     if (command === "resume") {
-      if (!player.isPaused) return msg.reply("❌ Nhạc đang phát rồi.");
+      if (!player.isPaused) return await msg.reply("❌ Nhạc đang phát rồi.");
       const check = checkRequesterPermission();
-      if (!check.allowed) return msg.reply(check.reason);
+      if (!check.allowed) return await msg.reply(check.reason);
 
-      player.resume();
-      return msg.reply("▶️ Đã phát tiếp.");
+      await player.resume();
+      return await msg.reply("▶️ Đã phát tiếp.");
     }
 
     /* SKIP */
     if (command === "skip" || command === "s") {
-      if (!voiceChannel) return msg.reply("❌ Bạn phải vào phòng voice để sử dụng lệnh này.");
+      if (!voiceChannel) return await msg.reply("❌ Bạn phải vào phòng voice để sử dụng lệnh này.");
       const check = checkRequesterPermission();
-      if (!check.allowed) return msg.reply(check.reason);
+      if (!check.allowed) return await msg.reply(check.reason);
 
-      player.skip();
-      return msg.reply(`⏭️ **${msg.author.displayName}** đã bỏ qua bài hát!`);
+      await player.skip();
+      return await msg.reply(`⏭️ **${msg.author.displayName}** đã bỏ qua bài hát!`);
     }
 
     /* STOP */
     if (command === "stop") {
       const check = checkRequesterPermission();
-      if (!check.allowed) return msg.reply(check.reason);
+      if (!check.allowed) return await msg.reply(check.reason);
 
-      player.stop();
-      return msg.reply("⏹️ Đã dừng nhạc.");
+      await player.stop();
+      return await msg.reply("⏹️ Đã dừng nhạc.");
     }
 
     /* VOLUME */
     if (command === "volume" || command === "vol") {
       const vol = Number.parseInt(query, 10);
-      if (Number.isNaN(vol) || vol < 0 || vol > 200) return msg.reply("❌ Volume từ 0 đến 200.");
+      if (Number.isNaN(vol) || vol < 0 || vol > 200) return await msg.reply("❌ Volume từ 0 đến 200.");
       player.setVolume(vol);
-      return msg.reply(`🔊 Volume: **${vol}%**`);
+      return await msg.reply(`🔊 Volume: **${vol}%**`);
     }
 
     /* CLARITY / FILTER */
     if (command === "clarity" || command === "filter") {
       if (!player.currentTrack && !player.isPlaying) {
-        return msg.reply("❌ Không có bài hát nào đang phát để áp dụng bộ lọc.");
+        return await msg.reply("❌ Không có bài hát nào đang phát để áp dụng bộ lọc.");
       }
       await applyClarity(player);
-      return msg.reply("✨ Đã bật **Clarity EQ** – dải âm thanh đã được tối ưu!");
+      return await msg.reply("✨ Đã bật **Clarity EQ** – dải âm thanh đã được tối ưu!");
     }
 
     /* QUEUE */
     if (command === "queue" || command === "q") {
       const tracks = player.upcomingTracks?.slice(0, 10) || [];
       const queueList = tracks.length ? tracks.map((t, i) => `**${i + 1}.** ${t.title}`).join("\n") : "Hàng đợi trống.";
-      return msg.reply({ embeds: [new EmbedBuilder().setTitle("🎶 Hàng đợi").setDescription(queueList)] });
+      return await msg.reply({ embeds: [new EmbedBuilder().setTitle("🎶 Hàng đợi").setDescription(queueList.slice(0, 4096))] });
     }
 
     /* NOW PLAYING */
     if (command === "nowplaying" || command === "np") {
       const track = player.currentTrack;
-      if (!track) return msg.reply("❌ Không có bài nào đang phát.");
-      return msg.reply(`🎵 Đang phát: **${track.title}**`);
+      if (!track) return await msg.reply("❌ Không có bài nào đang phát.");
+      return await msg.reply(`🎵 Đang phát: **${String(track.title || "Không rõ").slice(0, 1900)}**`);
     }
 
   } catch (error) {
