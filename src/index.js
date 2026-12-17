@@ -26,6 +26,10 @@ import { InfinityPlugin } from "@ziplayer/infinity";
    CONFIG
 ========================================================= */
 
+const MUSIC_ADMIN_ID = "1243061570247069696";
+const canControl = (track, id) => Boolean(track && id && (id === MUSIC_ADMIN_ID || track.requestedBy === id));
+const denied = "🔒 Chỉ người yêu cầu bài hiện tại hoặc quản trị viên nhạc mới được điều khiển.";
+
 const TOKEN = process.env.DISCORD_TOKEN || process.env.TOKEN;
 
 if (!TOKEN) {
@@ -222,11 +226,12 @@ manager.on("trackStart", async (player, track) => {
           return await interaction.reply({ content: "❌ Không tìm thấy trình phát nhạc.", ephemeral: true });
         }
 
-        // Phân quyền nút bấm: Chỉ người đã yêu cầu bài hát mới được sử dụng
-        const currentReq = p.currentTrack?.requestedBy;
-        if (p.nowPlayingMessage?.id !== response.id || !currentReq || currentReq !== interaction.user.id) {
+        if (p.nowPlayingMessage?.id !== response.id || !p.currentTrack) {
+          return await interaction.reply({ content: "Bảng điều khiển đã hết hiệu lực.", ephemeral: true });
+        }
+        if (!canControl(p.currentTrack, interaction.user.id)) {
           return await interaction.reply({
-            content: "🔒 Chỉ người đã yêu cầu bài hát này mới có quyền sử dụng các nút điều khiển!",
+            content: denied,
             ephemeral: true
           });
         }
@@ -332,6 +337,11 @@ client.on(Events.MessageCreate, async (msg) => {
     const voiceChannel = msg.member?.voice?.channel;
 
     let player = manager.get(msg.guildId);
+
+    if (["leave", "volume", "vol", "clarity", "filter"].includes(command) &&
+        player?.currentTrack && !canControl(player.currentTrack, msg.author.id)) {
+      return await reply(denied);
+    }
 
     const getOrCreatePlayer = async () => {
       if (!player) {
@@ -460,8 +470,8 @@ client.on(Events.MessageCreate, async (msg) => {
     const checkRequesterPermission = () => {
       const currentTrack = player.currentTrack;
       if (!currentTrack) return { allowed: false, reason: "❌ Không có bài hát nào đang phát." };
-      if (currentTrack.requestedBy !== msg.author.id) {
-        return { allowed: false, reason: "🔒 Chỉ người đã yêu cầu bài hát này mới có quyền thực hiện!" };
+      if (!canControl(currentTrack, msg.author.id)) {
+        return { allowed: false, reason: denied };
       }
       return { allowed: true };
     };
@@ -488,7 +498,7 @@ client.on(Events.MessageCreate, async (msg) => {
 
     /* SKIP */
     if (command === "skip" || command === "s") {
-      if (!voiceChannel) return await reply("❌ Bạn phải vào phòng voice để sử dụng lệnh này.");
+      if (!voiceChannel && msg.author.id !== MUSIC_ADMIN_ID) return await reply("❌ Bạn phải vào phòng voice để sử dụng lệnh này.");
       const check = checkRequesterPermission();
       if (!check.allowed) return await reply(check.reason);
 
