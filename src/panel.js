@@ -1,3 +1,4 @@
+import {icon} from './icons.js';
 import {EmbedBuilder,ActionRowBuilder,ButtonBuilder,StringSelectMenuBuilder} from 'discord.js';
 import {filter,presets} from './audio.js';
 import {control} from './controls.js';
@@ -14,23 +15,37 @@ const labels={original:'Nguyên bản',clarity:'Clarity',bass:'Bass Boost',lofi:
 export function panel(p,t,user,keep){
   const q=p.upcomingTracks, loop=p.queue.getLoopMode();
   const active=Object.keys(labels).find(k=>presets.get(k)&&p.filter.hasFilter(presets.get(k)))||'original';
-  const e=new EmbedBuilder().setColor(p.isPaused?0xffbf69:0x9985ff)
+  const e=new EmbedBuilder().setColor(p.isPaused?0xffbf69:0xb39aff)
     .setAuthor({name:`${p.isPaused?'Ⅱ  TẠM DỪNG':'♫  ĐANG PHÁT'}   /   ${String(t.source||'Music').toUpperCase().slice(0,50)}`})
     .setTitle(String(t.title||'Không rõ tên bài').slice(0,250))
     .setDescription([String(t.author||'').slice(0,120),t.isLive?'🔴 Trực tiếp':progress(p.getTime().current,t.duration)].filter(Boolean).join('\n\n'))
     .addFields(...[['Âm lượng',`${p.volume}%`],['Lặp',modes[loop]||'Tắt'],['Bộ lọc',labels[active]],['Hàng đợi',`${q.length} bài`],['24/7',keep?'Bật':'Tắt'],['Tự phát',p.autoPlay()?'Bật':'Tắt']].map(([name,value])=>({name,value,inline:true})))
-    .setFooter({text:`Yêu cầu bởi ${String(user||'Ẩn danh').slice(0,100)}   •   Bot-dis Music`});
+    .setFooter({text:`Yêu cầu bởi ${String(user||'Ẩn danh').slice(0,100)}   •   Luna  /  Bot-dis`});
   if(q.length)e.addFields({name:'Tiếp theo',value:String(q[0].title||'Không rõ').slice(0,200)});
   for(const [key,url] of [['setURL',t.url],['setThumbnail',t.thumbnail]])try{if(/^https?:\/\//i.test(url)&&url.length<2048)e[key](new URL(url).href)}catch{}
-  const row=items=>new ActionRowBuilder().addComponents(...items.map(([id,emoji,style=2])=>new ButtonBuilder().setCustomId(id).setEmoji(emoji).setStyle(style)));
-  const menu=new StringSelectMenuBuilder().setCustomId('eq').setPlaceholder('🎛️  Chọn bộ lọc âm thanh').addOptions(Object.entries(labels).map(([value,label])=>({value,label,default:value===active})));
-  return {embeds:[e],components:[row([['prev','⏮️'],['toggle',p.isPaused?'▶️':'⏸️',1],['skip','⏭️'],['loop','🔁',loop==='off'?2:3],['stop','⏹️',4]]),row([['down','🔉'],['up','🔊'],['shuffle','🔀'],['queue','📋'],['autoplay','📻',p.autoPlay()?3:2]]),new ActionRowBuilder().addComponents(menu)]};
+  const time=p.getTime().current||0, noSeek=!!t.isLive||!(t.duration>0);
+  const row=items=>new ActionRowBuilder().addComponents(...items.map(([id,key=id,style=2,disabled=false,label])=>{
+    const b=new ButtonBuilder().setCustomId(id).setEmoji(icon(key)).setStyle(style).setDisabled(disabled);
+    return label?b.setLabel(label):b;
+  }));
+  const menu=new StringSelectMenuBuilder().setCustomId('eq').setPlaceholder('Chọn màu âm').addOptions(Object.entries(labels).map(([value,label])=>({value,label,emoji:icon('eq'),default:value===active})));
+  return {embeds:[e],components:[
+    row([['prev','prev',2,!p.previousTracks.length],['back','back',2,noSeek],['toggle',p.isPaused?'play':'pause',1],['forward','forward',2,noSeek||time+10000>=t.duration],['skip']]),
+    row([['down','down',2,p.volume<=0],['up','up',2,p.volume>=200],['shuffle','shuffle',2,q.length<2],['loop',loop==='track'?'one':'loop',loop==='off'?2:3],['stop','stop',4]]),
+    row([['queue','queue',2,false,`Hàng đợi · ${q.length}`],['autoplay','autoplay',p.autoPlay()?3:2,false,'Tự phát'],['info','eq',2,false,'Menu']]),
+    new ActionRowBuilder().addComponents(menu)]};
 }
 export async function action(p,i){
   const id=i.user.id, key=i.customId;
   if(key==='queue')return p.upcomingTracks.slice(0,10).map((t,n)=>`${n+1}. ${String(t.title).slice(0,120)}`).join('\n')||'Chưa có bài chờ.';
+  if(key==='info')return '**Luna  ·  Điều khiển**\nHàng 1: Bài trước · Lùi 10 giây · Phát/Tạm dừng · Tới 10 giây · Bài kế\nHàng 2: Giảm âm · Tăng âm · Trộn · Lặp · Dừng\nDùng `/seek` để chọn mốc hoặc `/help` để xem thêm.';
   const room=i.guild.members.me?.voice.channelId;
   if(id!==MUSIC_ADMIN_ID && (!canControl(p.currentTrack,id)||!room||room!==i.guild.members.cache.get(id)?.voice.channelId))return '🔒 Chỉ chủ bài trong phòng hoặc Music Admin được điều khiển.';
+  if(key==='back'||key==='forward'){
+    const t=p.currentTrack, ms=Math.max(0,Math.floor(p.getTime().current)+(key==='back'?-10000:10000));
+    if(t?.isLive||!(ms<t?.duration))return 'Không thể tua đến mốc này.';
+    return await p.seek(ms)?undefined:'Nguồn không hỗ trợ tua.';
+  }
   if(key==='eq')return filter(p,i.values[0]);
   if(key==='up'||key==='down'){await p.setVolume(Math.max(0,Math.min(200,p.volume+(key==='up'?10:-10))));return;}
   if(key==='toggle')return (await (p.isPaused?p.resume():p.pause()))===false?'Không thể đổi trạng thái.':undefined;

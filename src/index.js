@@ -1,3 +1,4 @@
+import {syncIcons} from "./icons.js";
 import {cleanup} from "./cleanup.js";
 const expire=cleanup();
 import {install} from "./hybrid.js";
@@ -156,6 +157,7 @@ const formatDuration = (ms) => {
 ========================================================= */
 
 client.once(Events.ClientReady, (readyClient) => {
+  void syncIcons(readyClient.application.emojis);
   console.log("========================================");
   console.log("🤖 BOT MUSIC ĐÃ ONLINE SẴN SÀNG");
   console.log(`👤 ${readyClient.user.tag}`);
