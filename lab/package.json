@@ -1,1 +1,1 @@
-{"name":"luna-audio-lab","private":true,"type":"module","scripts":{"test":"node verify.mjs && node check-stereo.mjs && node crystal-test.mjs"},"dependencies":{"@discord-player/equalizer":"7.2.0","@discord-player/extractor":"7.2.0","discord-player":"7.2.0","discord.js":"14.22.1"}}
+{"name":"luna-audio-lab","private":true,"type":"module","scripts":{"test":"node verify.mjs && node check-stereo.mjs && node crystal-test.mjs && node quality.mjs"},"dependencies":{"@discord-player/equalizer":"7.2.0","@discord-player/extractor":"7.2.0","discord-player":"7.2.0","discord.js":"14.22.1"}}
