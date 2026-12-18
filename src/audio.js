@@ -1,3 +1,4 @@
+import {studio,studioNames} from './studio.js';
 import {same} from './match.js';
 export const presets=new Map(Object.entries({'8d':'8D',karaoke:'karaoke',clarity:'trebleboost',bass:'bassboost',lofi:'lofi',nightcore:'nightcore',vaporwave:'vaporwave',original:null,reset:null}));
 export function options({normalize=false,fade=0,preload=true}={}){
@@ -15,9 +16,14 @@ export function configure(cfg,cmd,arg){
   }
   return '✅ Đã cập nhật. Áp dụng khi tạo trình phát mới.';
 }
+for(const key of studioNames)presets.set(key,key);
+export async function restoreEQ(f,key){
+ if(!key||![...presets.values()].includes(key))return false;
+ return f.applyFilter(studio(key)??key);
+}
 const switching=new WeakSet();
 export async function filter(p,name){
-  if(!presets.has(name))return '❌ B.filter clarity | bass | lofi | nightcore | vaporwave | 8d | karaoke | original';
+  if(!presets.has(name))return '❌ B.filter crystal | deep | safe | clarity | bass | lofi | nightcore | vaporwave | 8d | karaoke | original';
   const target=presets.get(name), f=p.filter;
   if(switching.has(p))return 'Đang đổi hiệu ứng, chờ một chút nhé.';
   if(target && f.hasFilter(target))return `🎛️ Đang dùng ${name}.`;
@@ -28,7 +34,7 @@ export async function filter(p,name){
     if(p.currentTrack.isLive)return '❌ Không đổi hiệu ứng giữa livestream.';
     const ms=p.getTime().current;
     if(!Number.isFinite(ms)||ms<0||!Array.isArray(f.activeFilters)||typeof p.refreshPlayerResource!=='function')return '❌ Không thể giữ vị trí bài này.';
-    const preset=target&&f.getAvailableFilters?.().find(x=>x.name===target);
+    const preset=target&&(studio(target)??f.getAvailableFilters?.().find(x=>x.name===target));
     if(target&&!preset)return '❌ Hiệu ứng chưa được hỗ trợ.';
     const old=f.activeFilters,next=target?[preset]:[];
     switching.add(p);
@@ -42,7 +48,7 @@ export async function filter(p,name){
     }finally{switching.delete(p)}
   }
   if(f.getFilterString() && !await f.clearFilters())return '❌ Không thể gỡ bộ lọc cũ.';
-  if(target && !await f.applyFilter(target))return '❌ Không thể áp dụng bộ lọc.';
+  if(target && !await restoreEQ(f,target))return '❌ Không thể áp dụng bộ lọc.';
   return `🎛️ Âm thanh: **${name}**`;
 }
 export async function prioritize(p,track){

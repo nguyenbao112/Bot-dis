@@ -5,7 +5,7 @@ import {ChannelType,Events,MessageFlags} from 'discord.js';
 import {readFileSync,writeFileSync,renameSync} from 'node:fs';
 import {MUSIC_ADMIN_ID} from './core.js';
 const names={voicestatus:'Hiện tên bài dưới phòng thoại · Music Admin',smartpause:'Tự tạm dừng khi phòng 24/7 trống',panel:'Đổi bảng nhạc hoặc màu viền · Music Admin',style:'Đổi kiểu tên bot trong server · Music Admin',abrepeat:'Lặp một đoạn bài hát',search:'Tìm và chọn đúng phiên bản bài hát',library:'Thư viện nhạc cá nhân',play:'Phát nhạc theo tên hoặc URL',soundcloud:'Tìm trên SoundCloud',playnext:'Ưu tiên bài tiếp theo',pause:'Tạm dừng',resume:'Tiếp tục phát',skip:'Bỏ qua bài',stop:'Dừng nhạc',previous:'Quay lại bài trước',replay:'Phát lại từ đầu',seek:'Tua đến một vị trí',nowplaying:'Xem bài hiện tại',queue:'Xem hàng đợi',shuffle:'Trộn hàng đợi',remove:'Xóa một bài chờ',clear:'Xóa hàng đợi',history:'Lịch sử nghe',loop:'Chọn chế độ lặp',autoplay:'Tự phát bài liên quan',volume:'Điều chỉnh âm lượng',filter:'Chọn hiệu ứng',clarity:'Bật Clarity',normalize:'Cân bằng âm lượng',crossfade:'Chuyển tiếp giữa các bài',gapless:'Tải trước bài kế tiếp',join:'Vào phòng thoại',leave:'Rời phòng thoại','247':'Chế độ thường trực',ping:'Độ trễ và tài nguyên',help:'Hướng dẫn nghe nhạc',setup:'Chọn kênh nhận tên bài hoặc link',settings:'Xem hoặc đổi cách nhận lệnh'};
-const choices=(values)=>values.map(value=>({name:({on:'Bật',off:'Tắt',status:'Xem trạng thái',track:'Một bài',queue:'Hàng đợi',original:'Nguyên bản'})[value]||value,value}));
+const choices=(values)=>values.map(value=>({name:({on:'Bật',off:'Tắt',status:'Xem trạng thái',track:'Một bài',queue:'Hàng đợi',original:'Nguyên bản',crystal:'Crystal · Rõ giọng',deep:'Deep Bass · Bass dày',safe:'Safe · Hãm đỉnh'})[value]||value,value}));
 const opt=(name,description,values,required=true)=>({type:3,name,description,required,...(values?{choices:choices(values)}:{})});
 export function slashArgs(c,data){
  if(c==='style')return ['font','mau'].map(k=>data.find(x=>x.name===k)?.value).filter(Boolean).join(' ');
@@ -24,7 +24,7 @@ function options(c){
   if(['volume','remove'].includes(c))return [{type:4,name:c==='volume'?'muc':'vi_tri',description:c==='volume'?'0 đến 200':'Số thứ tự từ 1',required:true,minValue:c==='volume'?0:1,...(c==='volume'?{maxValue:200}:{})}];
   if(c==='setup')return [{type:7,name:'kenh',description:'Kênh văn bản riêng cho nhạc',required:true,channelTypes:[ChannelType.GuildText]}];
   if(c==='settings')return ['prefix','requests','slash'].map(x=>opt(x,{prefix:'Lệnh B.',requests:'Nhận tên bài trong kênh đã chọn',slash:'Lệnh / (trừ setup và settings)'}[x],['on','off'],false));
-  const modes={loop:['track','queue','off'],filter:['original','clarity','bass','lofi','nightcore','vaporwave','8d','karaoke'],crossfade:['off','1','2','3','4','5','6','7','8'],normalize:['on','off'],gapless:['on','off'],autoplay:['on','off','status'],'247':['on','off','status']};
+  const modes={loop:['track','queue','off'],filter:['original','crystal','deep','safe','clarity','bass','lofi','nightcore','vaporwave','8d','karaoke'],crossfade:['off','1','2','3','4','5','6','7','8'],normalize:['on','off'],gapless:['on','off'],autoplay:['on','off','status'],'247':['on','off','status']};
   return modes[c]?[opt('che_do','Chọn chế độ',modes[c],!['247','autoplay'].includes(c))]:[];
 }
 export const commands=Object.entries(names).map(([name,description])=>({name,description,type:1,contexts:[0],options:options(name)}));

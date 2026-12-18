@@ -23,7 +23,7 @@ import {cleanup} from "./cleanup.js";
 const expire=cleanup();
 import {install} from "./hybrid.js";
 import {panel,action,themes} from "./panel.js";
-import {options,configure,filter,prioritize,watch} from "./audio.js";
+import {options,configure,filter,prioritize,watch,restoreEQ} from "./audio.js";
 import { controls, control } from "./controls.js";
 import { request } from "./match.js";
 import {shouldLeave,linkCache,health} from "./runtime.js";
@@ -378,7 +378,7 @@ function sessionOptions(id){return {volume:music.rows.get(id)?.volume??100,...op
 async function preferences(p,data){
  if(!data)return;
  p.loop(data.loop||'off');p.autoPlay(!!data.auto);
- if(data.eq)await p.filter.applyFilter(data.eq);
+ if(data.eq)await restoreEQ(p.filter,data.eq);
 }
 async function restoreMusic(){
  for(const [id,data] of music.rows){

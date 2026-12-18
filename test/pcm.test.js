@@ -1,3 +1,4 @@
+import {restoreEQ} from '../src/audio.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Readable} from 'node:stream';
@@ -18,9 +19,9 @@ test('ZiPlayer filter bridge: single encoder, seek length, rollback, original an
   const original=Readable.from([wav.stdout]);
   assert.equal((await f.applyFiltersAndSeek({stream:original},-1)).stream,original);
   original.destroy();
-  for(const [mode,offset,name] of [['off',0,'bassboost'],['on',0,'bassboost'],['on',400,'trebleboost']]){
+  for(const [mode,offset,name] of [['off',0,'bassboost'],['on',0,'bassboost'],['on',400,'trebleboost'],['on',0,'crystal'],['on',400,'deep'],['on',0,'safe']]){
    process.env.LUNA_PCM=mode;
-   f.activeFilters=[f.getAvailableFilters().find(x=>x.name===name)];
+   f.activeFilters=[];assert.ok(await restoreEQ(f,name));
    const result=await f.applyFiltersAndSeek({stream:Readable.from([wav.stdout])},offset);
    assert.equal(result.inputType,mode==='on'?'raw':'ogg/opus');
    const r=create(result);paceEncoder(r);assert.ok(r.volume);r.volume.setVolume(0.8);
