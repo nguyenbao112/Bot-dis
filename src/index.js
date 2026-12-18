@@ -1,3 +1,4 @@
+import {syncMute,heldByMute} from './mute.js';
 import {memory,capture,ended} from './memory.js';
 import {monitorAudio} from "./diagnostics.js";
 import {database} from './settings.js';
@@ -137,8 +138,18 @@ function inspect(id,state){
     Promise.resolve(manager.destroy(id)).catch(e=>console.warn(e.message));
   }
 }
-client.on(Events.VoiceStateUpdate,(_,next)=>{
+function handleMute(p,muted){
+  if(!p||closing)return;
+  syncMute(p,muted,on=>{
+    void panels.get(p.guildId)?.refresh?.();
+    const text=on?'🔇 Bot bị tắt mic trên server. Nhạc đã tạm dừng và sẽ phát tiếp khi mở mic.':'🔊 Bot đã được mở mic. Nhạc đang phát tiếp.';
+    const ch=p.textChannel||client.channels.cache.get(p.textChannelId);
+    ch?.send(notice(text)).then(m=>setTimeout(()=>m.delete().catch(()=>{}),20000).unref()).catch(e=>console.warn('Mute notice',e.code));
+  }).catch(e=>console.warn('Mute sync',e.message));
+}
+client.on(Events.VoiceStateUpdate,(old,next)=>{
   const id=next.guild.id;
+  if(next.id===client.user?.id && next.channelId && (old.serverMute!==next.serverMute || old.channelId!==next.channelId))handleMute(manager.get(id),next.serverMute===true);
   if(sessions.has(id)) inspect(id,session(id));
 });
 client.on(Events.GuildDelete,g=>{sessions.delete(g.id);audioSettings.delete(g.id);closePanel(g.id);});
@@ -203,6 +214,7 @@ manager.on('trackStart',async(p,t)=>{
   const id=p.guildId, channel=p.textChannel||client.channels.cache.get(p.textChannelId);
   closePanel(id);
   liveTracks.set(id,{title:t?.title,channel});
+  if(!restoring.has(id)&&client.guilds.cache.get(id)?.members.me?.voice.serverMute)handleMute(p,true);
   if(!restoring.has(id))void persist(id);
   if(!channel||!t)return;
   const state={}; panels.set(id,state);
@@ -222,6 +234,7 @@ manager.on('trackStart',async(p,t)=>{
         if(key!==last){await m.edit(payload);last=key;}
       }catch(e){console.warn('Panel:',e.message);}finally{editing=false;}
     }
+    state.refresh=refresh;
     state.timer=setInterval(refresh,20000);
     const collector=state.collector=m.createMessageComponentCollector();
     collector.on('end',()=>{if(panels.get(id)===state)closePanel(id)});
@@ -229,6 +242,7 @@ manager.on('trackStart',async(p,t)=>{
       if(!acceptEvent(i.id))return;
       try{
         await i.deferUpdate();
+        if(i.customId==='toggle' && i.guild.members.me?.voice.serverMute)return await i.followUp({content:'🔇 Hãy mở mic bot trên server trước.',ephemeral:true});
         const text=await enqueue(id,()=>valid()?action(p,i,()=>stopMusic(p,i.user.id)):'Bảng đã hết hiệu lực.');
         if(text)await i.followUp({content:text,ephemeral:true,allowedMentions:{parse:[]}});
         if(i.customId!=="stop" && valid())void persist(id);
@@ -260,7 +274,7 @@ function persist(id,patch={}){
  const p=manager.get(id),state=sessions.get(id);
  try{
  const voice=client.guilds.cache.get(id)?.members.me?.voice.channelId;
- return music.save(id,{...(p && !restoring.has(id)?capture(p):{}),...(state?{keep:state.keep}:{}),...(voice?{voice}:{}),...(p?.textChannelId?{text:p.textChannelId}:{}),audio:audioSettings.get(id)||{},...patch});
+ return music.save(id,{...(p && !restoring.has(id)?{...capture(p),...(heldByMute(p)?{paused:false}:{})}:{}),...(state?{keep:state.keep}:{}),...(voice?{voice}:{}),...(p?.textChannelId?{text:p.textChannelId}:{}),audio:audioSettings.get(id)||{},...patch});
  }catch(e){console.warn('[DB] snapshot',e.name);return Promise.resolve(false)}
 }
 function sessionOptions(id){return {volume:music.rows.get(id)?.volume??100,...options(audioSettings.get(id)),antiStuck:{enabled:true,maxRetries:3,retryDelayMs:1000,reusePreloadFirst:true,reduceQualityOnRetry:true},leaveOnEmpty:false,leaveOnEnd:false,extractorTimeout:60000,lowPerformance:false}}
@@ -290,7 +304,7 @@ async function restoreMusic(){
     if(ok && data.paused)await p.pause();
    }
    if(data.queue?.length){p.queue.addMultiple(data.queue);if(!data.current)await p.play(null)}
-  }catch(e){console.warn('[DB] voice restore failed',e.name)}finally{restoring.delete(id)}
+  }catch(e){console.warn('[DB] voice restore failed',e.name)}finally{restoring.delete(id);if(client.guilds.cache.get(id)?.members.me?.voice.serverMute)handleMute(manager.get(id),true)}
  }
 }
 async function loadMusic(){
@@ -541,6 +555,7 @@ const loaded=install(client,async (msg,command,query) => {
       const check = checkRequesterPermission();
       if (!check.allowed) return await reply(check.reason);
 
+      if(msg.guild.members.me?.voice.serverMute)return await reply('🔇 Hãy mở mic bot trên server trước.');
       await player.resume();
       return await reply("▶️ Đã phát tiếp.");
     }
