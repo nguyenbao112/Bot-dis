@@ -1,3 +1,4 @@
+import {monitorAudio} from "./diagnostics.js";
 import {database} from './settings.js';
 import {stopPlayback} from "./stop.js";
 import {guide,installGuide} from "./help.js";
@@ -111,6 +112,7 @@ const resolveUrl = linkCache(url => new Promise((resolve,reject)=>{
 }));
 let closing=false;
 const sessions=new Map();
+const audioMonitor=monitorAudio(sessions,manager,loop,()=>cpuPercent);
 function session(id){
   if(!sessions.has(id)) sessions.set(id,{keep:false,busy:0});
   return sessions.get(id);
@@ -561,6 +563,7 @@ async function shutdown(){
   setTimeout(()=>process.exit(1),10000).unref();
   for(const id of panels.keys())closePanel(id);
   clearInterval(monitor);
+  clearInterval(audioMonitor);
   loop.disable();
   server.close();
   try { await manager.destroy(); } finally { await client.destroy(); await settingsPool?.end(); }
