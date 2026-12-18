@@ -388,7 +388,7 @@ async function restoreMusic(){
   const start=Date.now(),mark=stage=>console.log(`[Restore] ${id} ${stage} +${Date.now()-start}ms`);
   try{
    const eligible=()=>!closing&&state.keep&&!state.cancelRestore&&sessions.get(id)===state&&!manager.get(id);
-   const voice=await savedRoom(client,id,data.voice,eligible,mark);
+   const voice=await savedRoom(client,id,data.homeVoice||data.voice,eligible,mark);
    if(!voice||!eligible())continue;
    stage='create';
    const p=await manager.create(id,sessionOptions(id));
@@ -572,7 +572,8 @@ const loaded=install(client,async (msg,command,query) => {
         const saved=await persist(msg.guildId);
         if(!saved)return await reply(`⚠️ 24/7 đã ${state.keep?'bật':'tắt'} trong RAM, chưa lưu được vào PostgreSQL.`);
       }
-      const savedRoomId=music.rows.get(msg.guildId)?.voice;
+      const record=music.rows.get(msg.guildId);
+      const savedRoomId=record?.homeVoice||record?.voice;
       const currentRoom=msg.guild?.members.me?.voice.channelId;
       const location=currentRoom?`Đang ở <#${currentRoom}>`:restoring.has(msg.guildId)?'Đang tìm phòng…':'Chưa kết nối';
       return await reply(state.keep?`♾️ 24/7 bật · ${location}\n${savedRoomId?`Phòng đã ghi nhận: <#${savedRoomId}>`:'Chưa nhớ phòng · Vào voice rồi dùng /join.'}`:'🌙 24/7 tắt · Rời khi trống 3 phút hoặc hết nhạc 5 phút.');
@@ -616,7 +617,7 @@ const loaded=install(client,async (msg,command,query) => {
           watchVoice(activePlayer, await activePlayer.connect(voiceChannel, { selfDeaf: true }),()=>manager.get(msg.guildId));
         }
         session(msg.guildId).failedJoin=false;
-        const stored=await persist(msg.guildId,{voice:voiceChannel.id});
+        const stored=await persist(msg.guildId,{voice:msg.guild.members.me?.voice.channelId||voiceChannel.id});
         if(!stored&&session(msg.guildId).keep)return reply('Đã vào voice nhưng chưa lưu được phòng 24/7. Thử lại B.247 on.');
         return await reply(`📌 Đã vào **${voiceChannel.name}**`);
       } catch (error) {
@@ -677,7 +678,10 @@ const loaded=install(client,async (msg,command,query) => {
               player=manager.get(id);
               const active=await getOrCreatePlayer();
               if(active.upcomingTracks.length>=100)return false;
-              if(!active.connection)watchVoice(active,await active.connect(voiceChannel,{selfDeaf:true}),()=>manager.get(id));
+              if(!active.connection){
+                watchVoice(active,await active.connect(voiceChannel,{selfDeaf:true}),()=>manager.get(id));
+                if(session(id).keep)void persist(id,{voice:voiceChannel.id});
+              }
               try{
                 const result=await request(active,url,msg.author.id,true,false,()=>batches.get(id)===token&&!closing&&manager.get(id)===active);
                 if(result.track)added++;

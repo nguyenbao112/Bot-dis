@@ -21,7 +21,14 @@ export function memory(pool){
   ready=true;
  }
  function save(id,patch){
-  const data={...rows.get(id),...patch};rows.set(id,data);
+  const previous=rows.get(id);
+  const data={...previous,...patch};
+  // A gateway disconnect clears live membership, not the next startup target.
+  if(data.keep){
+   const home=patch.voice||previous?.homeVoice||previous?.voice;
+   if(home)data.homeVoice=home;
+  }else delete data.homeVoice;
+  rows.set(id,data);
   if(!ready)return Promise.resolve(false);
   return serialize(id,async()=>{
    const json=JSON.stringify(rows.get(id));if(saved.get(id)===json)return true;
