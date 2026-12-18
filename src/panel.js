@@ -13,7 +13,7 @@ export function progress(ms,total){
   return `\`${clock(t)} ${'━'.repeat(n)}●${'─'.repeat(width-n)} ${clock(total)}\``;
 }
 const modes={off:'Tắt',track:'Một bài',queue:'Cả hàng đợi'};
-const labels={original:'Nguyên bản',clarity:'Clarity',bass:'Bass Boost',lofi:'Lo-fi',nightcore:'Nightcore',vaporwave:'Vaporwave'};
+const labels={original:'Nguyên bản',clarity:'Clarity',bass:'Bass Boost',lofi:'Lo-fi',nightcore:'Nightcore',vaporwave:'Vaporwave','8d':'8D · Tai nghe',karaoke:'Karaoke'};
 export const themes={lavender:0xb39aff,sakura:0xff91ba,ocean:0x39cadd,galaxy:0x8564ff,midnight:0x736fa6,sunset:0xff8861,frost:0xa2dbff};
 export function panel(p,t,user,keep,view={}){
   const q=p.upcomingTracks, loop=p.queue.getLoopMode();

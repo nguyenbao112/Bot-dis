@@ -15,7 +15,7 @@ function options(c){
   if(['volume','remove'].includes(c))return [{type:4,name:c==='volume'?'muc':'vi_tri',description:c==='volume'?'0 đến 200':'Số thứ tự từ 1',required:true,minValue:c==='volume'?0:1,...(c==='volume'?{maxValue:200}:{})}];
   if(c==='setup')return [{type:7,name:'kenh',description:'Kênh văn bản riêng cho nhạc',required:true,channelTypes:[ChannelType.GuildText]}];
   if(c==='settings')return ['prefix','requests','slash'].map(x=>opt(x,{prefix:'Lệnh B.',requests:'Nhận tên bài trong kênh đã chọn',slash:'Lệnh / (trừ setup và settings)'}[x],['on','off'],false));
-  const modes={loop:['track','queue','off'],filter:['original','clarity','bass','lofi','nightcore','vaporwave'],crossfade:['off','1','2','3','4','5','6','7','8'],normalize:['on','off'],gapless:['on','off'],autoplay:['on','off','status'],'247':['on','off','status']};
+  const modes={loop:['track','queue','off'],filter:['original','clarity','bass','lofi','nightcore','vaporwave','8d','karaoke'],crossfade:['off','1','2','3','4','5','6','7','8'],normalize:['on','off'],gapless:['on','off'],autoplay:['on','off','status'],'247':['on','off','status']};
   return modes[c]?[opt('che_do','Chọn chế độ',modes[c],!['247','autoplay'].includes(c))]:[];
 }
 export const commands=Object.entries(names).map(([name,description])=>({name,description,type:1,contexts:[0],options:options(name)}));

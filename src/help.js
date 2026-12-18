@@ -15,7 +15,7 @@ const pages=[
  ['📋','Quản lý hàng đợi',[
  ['queue','q','Xem tối đa 10 bài sắp phát.'],['remove','remove 3','Xóa bài số 3 trong hàng đợi.'],['shuffle','shuffle','Trộn thứ tự các bài đang chờ.'],['history','history','Xem tối đa 10 bài đã nghe trong phiên.'],['clear','clear','Xóa mọi bài chờ, giữ bài đang phát. Chỉ Admin.']]],
  ['🎛️','Âm lượng và hiệu ứng',[
- ['volume','vol 80','Đặt âm lượng 80%. Cho phép từ 0 đến 200%.'],['clarity','clarity','Tăng dải âm cao để tiếng sáng hơn.'],['filter','filter bass','Chọn bass, clarity, lofi, nightcore hoặc vaporwave. Dùng original để bỏ hiệu ứng.']]],
+ ['volume','vol 80','Đặt âm lượng 80%. Cho phép từ 0 đến 200%.'],['clarity','clarity','Tăng dải âm cao để tiếng sáng hơn.'],['filter','filter bass','Chọn bass, clarity, lofi, nightcore hoặc vaporwave. `B.filter 8d` tạo hiệu ứng trái phải khi đeo tai nghe. `B.filter karaoke` giảm âm ở giữa, không tách giọng hoàn toàn. Dùng original để bỏ hiệu ứng.']]],
  ['🔊','Phòng thoại và trợ giúp',[
  ['join','join','Gọi bot vào phòng thoại của bạn.'],['leave','leave','Cho bot rời phòng. Khi bật 24/7 chỉ Admin được dùng.'],['247','247 status','Xem chế độ ở lại phòng. Admin dùng on hoặc off để bật, tắt.'],['ping','ping','Kiểm tra độ trễ, CPU và RAM.'],['help','help','Mở lại hướng dẫn này.']]],
  ['⚙️','Thiết lập của Admin',[

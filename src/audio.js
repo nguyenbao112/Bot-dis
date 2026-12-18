@@ -1,5 +1,5 @@
 import {same} from './match.js';
-export const presets=new Map(Object.entries({clarity:'trebleboost',bass:'bassboost',lofi:'lofi',nightcore:'nightcore',vaporwave:'vaporwave',original:null,reset:null}));
+export const presets=new Map(Object.entries({'8d':'8D',karaoke:'karaoke',clarity:'trebleboost',bass:'bassboost',lofi:'lofi',nightcore:'nightcore',vaporwave:'vaporwave',original:null,reset:null}));
 export function options({normalize=false,fade=0,preload=true}={}){
   return {loudnessNormalization:{enabled:normalize,autoDisableInLowPerformance:true},
     crossfade:{enabled:fade>0,autoEnable:false,durationMs:fade*1000,autoDisableInLowPerformance:true},
@@ -16,7 +16,7 @@ export function configure(cfg,cmd,arg){
   return '✅ Đã cập nhật. Áp dụng khi tạo trình phát mới.';
 }
 export async function filter(p,name){
-  if(!presets.has(name))return '❌ B.filter clarity | bass | lofi | nightcore | vaporwave | original';
+  if(!presets.has(name))return '❌ B.filter clarity | bass | lofi | nightcore | vaporwave | 8d | karaoke | original';
   const target=presets.get(name), f=p.filter;
   if(target && f.hasFilter(target))return `🎛️ Đang dùng ${name}.`;
   if(f.getFilterString() && !await f.clearFilters())return '❌ Không thể gỡ bộ lọc cũ.';
