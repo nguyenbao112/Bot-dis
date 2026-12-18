@@ -1,4 +1,4 @@
-import {connectSaved,errorTag,handoff} from './handoff.js';
+import {connectSaved,errorTag,handoff,savedRoom} from './handoff.js';
 import {resumeSource,restoreTrack} from './restore.js';
 import {cancelSegment} from './segment.js';
 import {setStyle,voiceLabels} from './appearance.js';
@@ -377,17 +377,20 @@ async function preferences(p,data){
 }
 async function restoreMusic(){
  for(const [id,data] of music.rows){
-  if(!client.guilds.cache.has(id)||manager.get(id))continue;
+  if(manager.get(id)||(!data.keep&&!client.guilds.cache.has(id)))continue;
   audioSettings.set(id,data.audio||{});
   if(data.board)void board.reset(id);
-  if(!data.keep)continue;
+  if(!data.keep){console.log(`[Restore] ${id} keep=off`);continue}
   const state=session(id);state.keep=true;state.cancelRestore=false;
-  const voice=client.channels.cache.get(data.voice);
-  if(!voice?.isVoiceBased()||voice.guildId!==id||!voice.joinable)continue;
+
   restoring.add(id);
-  let stage="create";
+  let stage="lookup";
   const start=Date.now(),mark=stage=>console.log(`[Restore] ${id} ${stage} +${Date.now()-start}ms`);
   try{
+   const eligible=()=>!closing&&state.keep&&!state.cancelRestore&&sessions.get(id)===state&&!manager.get(id);
+   const voice=await savedRoom(client,id,data.voice,eligible,mark);
+   if(!voice||!eligible())continue;
+   stage='create';
    const p=await manager.create(id,sessionOptions(id));
    const text=client.channels.cache.get(data.text);
    if(text?.guildId===id){p.textChannel=text;p.textChannelId=text.id}
@@ -569,7 +572,10 @@ const loaded=install(client,async (msg,command,query) => {
         const saved=await persist(msg.guildId);
         if(!saved)return await reply(`⚠️ 24/7 đã ${state.keep?'bật':'tắt'} trong RAM, chưa lưu được vào PostgreSQL.`);
       }
-      return await reply(state.keep?`♾️ 24/7 bật · ${msg.guild?.members.me?.voice.channelId?'Đang ở <#'+msg.guild.members.me.voice.channelId+'>':'Dùng /join để vào phòng.'}`:'🌙 24/7 tắt · Rời khi trống 3 phút hoặc hết nhạc 5 phút.');
+      const savedRoomId=music.rows.get(msg.guildId)?.voice;
+      const currentRoom=msg.guild?.members.me?.voice.channelId;
+      const location=currentRoom?`Đang ở <#${currentRoom}>`:restoring.has(msg.guildId)?'Đang tìm phòng…':'Chưa kết nối';
+      return await reply(state.keep?`♾️ 24/7 bật · ${location}\n${savedRoomId?`Phòng đã ghi nhận: <#${savedRoomId}>`:'Chưa nhớ phòng · Vào voice rồi dùng /join.'}`:'🌙 24/7 tắt · Rời khi trống 3 phút hoặc hết nhạc 5 phút.');
     }
 
     if(restoring.has(msg.guildId)&&['join','play','p','sc','scplay','pn','playnext'].includes(command))return reply('Đang khôi phục phiên nhạc. Chờ một chút rồi thử lại nhé.');
@@ -610,7 +616,8 @@ const loaded=install(client,async (msg,command,query) => {
           watchVoice(activePlayer, await activePlayer.connect(voiceChannel, { selfDeaf: true }),()=>manager.get(msg.guildId));
         }
         session(msg.guildId).failedJoin=false;
-        void persist(msg.guildId,{voice:voiceChannel.id});
+        const stored=await persist(msg.guildId,{voice:voiceChannel.id});
+        if(!stored&&session(msg.guildId).keep)return reply('Đã vào voice nhưng chưa lưu được phòng 24/7. Thử lại B.247 on.');
         return await reply(`📌 Đã vào **${voiceChannel.name}**`);
       } catch (error) {
         return await reply("❌ Không thể vào voice.");
@@ -696,6 +703,7 @@ const loaded=install(client,async (msg,command,query) => {
           activePlayer = await getOrCreatePlayer();
           if (!activePlayer.connection) {
             watchVoice(activePlayer, await activePlayer.connect(voiceChannel, { selfDeaf: true }),()=>manager.get(msg.guildId));
+            if(session(msg.guildId).keep)void persist(msg.guildId,{voice:voiceChannel.id});
           }
           mark("connected");
         } catch (error) {

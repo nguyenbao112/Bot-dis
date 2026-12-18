@@ -28,3 +28,24 @@ export function handoff(player){
  const conn=player?.connection;
  if(conn&&conn.state.status!=='destroyed')conn.destroy(false);
 }
+export async function savedRoom(client,id,room,valid,mark,sleep=wait){
+ if(!room){mark('missing-room');return null}
+ let reason='guild-unavailable';
+ for(const delay of [0,2000,5000,10000]){
+  if(delay)await sleep(delay);
+  if(!valid())return null;
+  const guild=client.guilds.cache.get(id);
+  if(!guild||guild.available===false){mark('guild-unavailable');continue}
+  try{
+   if(!guild.members.me)await guild.members.fetchMe();
+   const cached=guild.channels.cache.get(room);
+   const ch=cached?.joinable&&cached.speakable!==false?cached:await guild.channels.fetch(room,{force:true});
+   if(!valid())return null;
+   if(ch&&(!ch.isVoiceBased()||ch.guildId!==id)){mark('invalid-room');return null}
+   if(ch?.joinable&&ch.speakable!==false)return ch;
+   reason=ch?'not-joinable-or-speakable':'room-unavailable';
+  }catch(e){reason=errorTag(e);if(e.code===10003){mark('deleted-room');return null}}
+  mark(`lookup ${reason}`);
+ }
+ mark('lookup exhausted');return null;
+}
