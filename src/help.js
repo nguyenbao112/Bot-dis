@@ -23,13 +23,19 @@ const pages=[
  ['💜','Lưu và nghe lại nhạc',[
  ['library','library','Dùng `/library` để mở bảng riêng. `B.library` gửi danh sách qua tin nhắn riêng.']]],
  ['🎛️','Các nút trên bảng nhạc',[]],
- ['🔎','Khi bot không hoạt động',[]]
+ ['🔎','Khi bot không hoạt động',[]],
+ ['🌙','Trạng thái phòng, giao diện và lặp đoạn',[
+ ['voicestatus','voicestatus on','Music Admin vào cùng phòng với bot, chọn Bật để thay trạng thái phòng bằng tên bài. Chọn Tắt để xóa. Bật lại sau khi bot khởi động lại.'],
+ ['smartpause','smartpause status','Xem chế độ tự dừng sau 30 giây phòng trống khi bật 24/7. Music Admin có thể bật hoặc tắt.'],
+ ['panel','panel mini','Music Admin chọn mini, full hoặc màu viền. Bật/tắt bảng cố định khi đã dừng nhạc.'],
+ ['style','style sakura #B388FF','Music Admin chọn font và màu. Chọn reset và để trống màu để bỏ kiểu.'],
+ ['abrepeat','abrepeat 0:45 1:30','Người yêu cầu bài hoặc Music Admin nhập hai mốc cách nhau ít nhất 5 giây. Nhập off để tắt.']]]
 ];
 const hints=[
  'Phát bài đầu tiên trong 3 bước','Tìm theo tên, link hoặc SoundCloud','Tạm dừng, nghe tiếp, bỏ bài hoặc dừng hẳn',
  'Tua đến 1:30, lặp một bài hoặc cả danh sách','Xem bài tiếp theo, trộn, xóa hoặc xem lịch sử',
  'Chỉnh âm lượng, tăng bass, bỏ hiệu ứng','Gọi bot, cho bot rời hoặc kiểm tra 24/7','Chọn kênh nhạc, cố định bảng và chỉnh âm thanh',
- 'Bấm tim, tạo playlist, phát tất cả hoặc trộn','Xem ý nghĩa từng hàng nút và ai được bấm','Không nghe tiếng, bị khóa nút, bot rời phòng'];
+ 'Bấm tim, tạo playlist, phát tất cả hoặc trộn','Xem ý nghĩa từng hàng nút và ai được bấm','Không nghe tiếng, bị khóa nút, bot rời phòng','Hiện tên bài dưới phòng thoại, đổi font, bảng Mini, lặp đoạn'];
 const tips={
  1:'Để tránh gửi trùng, mỗi người chờ 3 giây giữa hai lượt yêu cầu nhạc, 5 giây giữa hai lượt tìm và 1 giây giữa hai lần bấm bảng phát.',
  2:'**Muốn nghe tiếp sau đó?** Chọn Tạm dừng. Dừng hẳn sẽ xóa cả hàng chờ.',

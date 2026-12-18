@@ -4,10 +4,19 @@ import {loadSettings,saveSetting} from './settings.js';
 import {ChannelType,Events,MessageFlags} from 'discord.js';
 import {readFileSync,writeFileSync,renameSync} from 'node:fs';
 import {MUSIC_ADMIN_ID} from './core.js';
-const names={search:'Tìm và chọn đúng phiên bản bài hát',library:'Thư viện nhạc cá nhân',play:'Phát nhạc theo tên hoặc URL',soundcloud:'Tìm trên SoundCloud',playnext:'Ưu tiên bài tiếp theo',pause:'Tạm dừng',resume:'Tiếp tục phát',skip:'Bỏ qua bài',stop:'Dừng nhạc',previous:'Quay lại bài trước',replay:'Phát lại từ đầu',seek:'Tua đến một vị trí',nowplaying:'Xem bài hiện tại',queue:'Xem hàng đợi',shuffle:'Trộn hàng đợi',remove:'Xóa một bài chờ',clear:'Xóa hàng đợi',history:'Lịch sử nghe',loop:'Chọn chế độ lặp',autoplay:'Tự phát bài liên quan',volume:'Điều chỉnh âm lượng',filter:'Chọn hiệu ứng',clarity:'Bật Clarity',normalize:'Cân bằng âm lượng',crossfade:'Chuyển tiếp giữa các bài',gapless:'Tải trước bài kế tiếp',join:'Vào phòng thoại',leave:'Rời phòng thoại','247':'Chế độ thường trực',ping:'Độ trễ và tài nguyên',help:'Hướng dẫn nghe nhạc',setup:'Chọn kênh nhận tên bài hoặc link',settings:'Xem hoặc đổi cách nhận lệnh'};
+const names={voicestatus:'Hiện tên bài dưới phòng thoại · Music Admin',smartpause:'Tự tạm dừng khi phòng 24/7 trống',panel:'Đổi bảng nhạc hoặc màu viền · Music Admin',style:'Đổi kiểu tên bot trong server · Music Admin',abrepeat:'Lặp một đoạn bài hát',search:'Tìm và chọn đúng phiên bản bài hát',library:'Thư viện nhạc cá nhân',play:'Phát nhạc theo tên hoặc URL',soundcloud:'Tìm trên SoundCloud',playnext:'Ưu tiên bài tiếp theo',pause:'Tạm dừng',resume:'Tiếp tục phát',skip:'Bỏ qua bài',stop:'Dừng nhạc',previous:'Quay lại bài trước',replay:'Phát lại từ đầu',seek:'Tua đến một vị trí',nowplaying:'Xem bài hiện tại',queue:'Xem hàng đợi',shuffle:'Trộn hàng đợi',remove:'Xóa một bài chờ',clear:'Xóa hàng đợi',history:'Lịch sử nghe',loop:'Chọn chế độ lặp',autoplay:'Tự phát bài liên quan',volume:'Điều chỉnh âm lượng',filter:'Chọn hiệu ứng',clarity:'Bật Clarity',normalize:'Cân bằng âm lượng',crossfade:'Chuyển tiếp giữa các bài',gapless:'Tải trước bài kế tiếp',join:'Vào phòng thoại',leave:'Rời phòng thoại','247':'Chế độ thường trực',ping:'Độ trễ và tài nguyên',help:'Hướng dẫn nghe nhạc',setup:'Chọn kênh nhận tên bài hoặc link',settings:'Xem hoặc đổi cách nhận lệnh'};
 const choices=(values)=>values.map(value=>({name:({on:'Bật',off:'Tắt',status:'Xem trạng thái',track:'Một bài',queue:'Hàng đợi',original:'Nguyên bản'})[value]||value,value}));
 const opt=(name,description,values,required=true)=>({type:3,name,description,required,...(values?{choices:choices(values)}:{})});
+export function slashArgs(c,data){
+ if(c==='style')return ['font','mau'].map(k=>data.find(x=>x.name===k)?.value).filter(Boolean).join(' ');
+ return String(data[0]?.value??(['247','autoplay','smartpause','abrepeat'].includes(c)?'status':''));
+}
 function options(c){
+  if(c==='voicestatus')return [opt('che_do','Bật thay trạng thái phòng hiện tại bằng tên bài; tắt để xóa',['on','off'])];
+  if(c==='smartpause')return [opt('che_do','Chỉ áp dụng khi bật 24/7',['on','off','status'],false)];
+  if(c==='panel')return [opt('kieu','Chọn mini, full, màu viền hoặc bật/tắt bảng cố định',['mini','full','lavender','sakura','ocean','galaxy','midnight','sunset','frost','on','off'])];
+  if(c==='style')return [opt('font','Chọn kiểu chữ hoặc reset để bỏ kiểu',['sakura','jellybean','modern','8bit','reset']),opt('mau','Mã màu như #B388FF. Bỏ trống nếu reset.',null,false)];
+  if(c==='abrepeat')return [opt('doan','Nhập 0:45 1:30 để lặp, off để tắt, bỏ trống để xem trạng thái',null,false)];
   if(c==='search')return [{...opt('bai_hat','Nhập tên bài hoặc ca sĩ'),autocomplete:true,maxLength:150}];
   if(c==='library')return [opt('lenh','list | profile | save tên | show tên | share tên | open mã | revoke tên',null,false)];
   if(['play','soundcloud','playnext'].includes(c))return [{...opt('bai_hat','Tên bài hoặc đường dẫn'),maxLength:1500}];
@@ -119,7 +128,7 @@ export function install(client,run,pool=null){
         return await i.editReply(lunaText(`🎧 **Cách nhận lệnh**\n/ · ${state(cfg.slash)}\nB. · ${state(cfg.prefix)}\nTên bài và link · ${state(cfg.requests)} ${cfg.channel?`<#${cfg.channel}>`:''}\nLưu trữ: ${pool?(i.options.data.length?'Đã lưu PostgreSQL':'PostgreSQL'):'Tệp tạm (có thể mất khi deploy)'}`));
       }
       const msg={fromLibraryButton:!!lib,privateLibrary:true,guildId:i.guildId,guild:i.guild,id:i.id,author:i.user,member:i.member,channel:i.channel,createdTimestamp:i.createdTimestamp,removeResponse:async()=>{await i.deleteReply();msg.removed=true},reply:data=>i.editReply(data)};
-      await run(msg,c==='soundcloud'?'scplay':c,pick?.url??action??String(i.options.data[0]?.value??(['247','autoplay'].includes(c)?'status':'')));
+      await run(msg,c==='soundcloud'?'scplay':c,pick?.url??action??slashArgs(c,i.options.data));
       if(!i.replied&&!msg.removed)await i.editReply(lunaText('Không thể xử lý lệnh lúc này.'));
     }catch(e){console.warn('Slash:',e.message);if(i.deferred&&!i.replied)await i.editReply('Không thể xử lý lệnh.').catch(()=>{});}
   });
