@@ -26,7 +26,7 @@ const pages=[
  ['🎛️','Các nút trên bảng nhạc',[]],
  ['🔎','Khi bot không hoạt động',[]],
  ['🌙','Trạng thái & giao diện',[
- ['voicestatus','voicestatus on','Music Admin vào cùng phòng với bot, chọn Bật để thay trạng thái phòng bằng tên bài. Chọn Tắt để xóa. Tự bật lại khi bot kết nối lại đúng phòng.'],
+ ['voicestatus','voicestatus on','Music Admin vào cùng phòng với bot, chọn Bật để thay trạng thái phòng bằng tên bài. Chọn Tắt để xóa. Tự bật lại đúng phòng. Kiểm tra: B.voicestatus status.'],
  ['smartpause','smartpause status','Xem chế độ tự dừng sau 30 giây phòng trống khi bật 24/7. Music Admin có thể bật hoặc tắt.'],
  ['panel','panel mini','Music Admin chọn mini, full hoặc màu viền. Bật/tắt bảng cố định khi đã dừng nhạc.'],
  ['style','style sakura #B388FF','Music Admin chọn font và màu. Chọn reset và để trống màu để bỏ kiểu.']]]
@@ -38,7 +38,7 @@ const brief={
  abrepeat:'Lặp một đoạn',seek:'Tua đến một mốc',replay:'Nghe lại từ đầu',loop:'Lặp bài hoặc hàng chờ',autoplay:'Tự tìm bài tiếp',
  queue:'Xem hàng chờ',remove:'Xóa một bài chờ',shuffle:'Trộn bài',history:'Xem bài đã phát',clear:'Xóa hàng chờ · Admin',
  volume:'Chỉnh âm lượng',clarity:'Tăng âm cao',filter:'Đổi hoặc tắt hiệu ứng',
- join:'Vào phòng',leave:'Rời phòng','247':'Ở lại phòng',ping:'Xem độ trễ',help:'Mở hướng dẫn',
+ join:'Vào phòng',leave:'Rời phòng','247':'Ở lại phòng',ping:'Độ trễ và âm thanh',help:'Mở hướng dẫn',
  setup:'Chọn kênh nhạc',settings:'Bật hoặc tắt cách nhận lệnh',normalize:'Cân bằng âm lượng',crossfade:'Chuyển bài mượt',gapless:'Giảm khoảng lặng',
  library:'Mở thư viện riêng',voicestatus:'Hiện tên bài dưới phòng',smartpause:'Tạm dừng khi phòng trống',panel:'Đổi bảng nhạc và màu',style:'Đổi font tên bot'};
 const notes={

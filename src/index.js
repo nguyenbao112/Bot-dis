@@ -13,7 +13,7 @@ import {guardYouTube,extractMs,interval} from './stability.js';
 import {lunaText} from "./icons.js";
 import {syncMute,heldByMute} from './mute.js';
 import {memory,capture,ended} from './memory.js';
-import {monitorAudio} from "./diagnostics.js";
+import {monitorAudio,audioReport} from "./diagnostics.js";
 import {database} from './settings.js';
 import {stopPlayback} from "./stop.js";
 import {guide,installGuide} from "./help.js";
@@ -470,6 +470,13 @@ const loaded=install(client,async (msg,command,query) => {
         if(command==='style')return await reply(await setStyle(client.rest,msg.guildId,query));
         const room=msg.guild.members.me?.voice.channelId;
         const mode=query.trim().toLowerCase();
+        if(!mode||mode==='status'){
+          const saved=music.rows.get(msg.guildId)?.statusRoom;
+          const active=labels.active.get(msg.guildId);
+          if(!saved&&!active)return reply('Voice Status đang tắt · `B.voicestatus on` để bật.');
+          const info=active?.channel===room&&active?(active.text?'Đang hiện tên bài':'Đang chờ bài'):'Chưa kích hoạt trong phòng hiện tại';
+          return reply(`Voice Status · ${info}\nPhòng đã chọn: <#${saved||active.channel}>`);
+        }
         if(!['on','off'].includes(mode))return reply('`B.voicestatus on` thay trạng thái phòng hiện tại bằng tên bài. `B.voicestatus off` xóa trạng thái Luna.');
         if(mode==='on'&&(!room||room!==msg.member.voice.channelId))return reply('Vào cùng phòng thoại với bot trước nhé.');
         const id=msg.guildId,on=mode==='on';
@@ -549,8 +556,10 @@ const loaded=install(client,async (msg,command,query) => {
         ['Nhận lệnh ≈', `${delivery} ms`], ['Gửi phản hồi', `${api} ms`], ['Gateway', client.ws.ping < 0 ? 'Chờ mẫu' : `${client.ws.ping} ms`],
         ['CPU · 1 lõi', `${cpuPercent} %`], ['RAM', `${Math.round(process.memoryUsage().rss / 1048576)} MiB`], ['Event loop p95', `${loopP95} ms`]
       ];
+      const report=audioReport(sessions.get(msg.guildId));
       return await sent.edit({ embeds: [card('📡  Hiệu năng bot')
         .addFields(fields.map(([name, value]) => ({ name, value: `\`${value}\``, inline: true })))
+        .addFields(report?[{name:'🎧 Âm thanh · 60 giây gần nhất',value:report}]:[])
         .setFooter({ text: `Đã chạy ${Math.floor(process.uptime()/60)} phút   •   ${queue} bài chờ   •   Mẫu CPU mỗi 10 giây` })] });
     }
     if (command === 'help' || command === 'h') {

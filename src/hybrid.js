@@ -9,10 +9,10 @@ const choices=(values)=>values.map(value=>({name:({on:'Bật',off:'Tắt',status
 const opt=(name,description,values,required=true)=>({type:3,name,description,required,...(values?{choices:choices(values)}:{})});
 export function slashArgs(c,data){
  if(c==='style')return ['font','mau'].map(k=>data.find(x=>x.name===k)?.value).filter(Boolean).join(' ');
- return String(data[0]?.value??(['247','autoplay','smartpause','abrepeat'].includes(c)?'status':''));
+ return String(data[0]?.value??(['247','autoplay','smartpause','abrepeat','voicestatus'].includes(c)?'status':''));
 }
 function options(c){
-  if(c==='voicestatus')return [opt('che_do','Bật thay trạng thái phòng hiện tại bằng tên bài; tắt để xóa',['on','off'])];
+  if(c==='voicestatus')return [opt('che_do','Bật, tắt hoặc xem trạng thái phòng nhạc',['on','off','status'],false)];
   if(c==='smartpause')return [opt('che_do','Chỉ áp dụng khi bật 24/7',['on','off','status'],false)];
   if(c==='panel')return [opt('kieu','Chọn mini, full, màu viền hoặc bật/tắt bảng cố định',['mini','full','lavender','sakura','ocean','galaxy','midnight','sunset','frost','on','off'])];
   if(c==='style')return [opt('font','Chọn kiểu chữ hoặc reset để bỏ kiểu',['sakura','jellybean','modern','8bit','reset']),opt('mau','Mã màu như #B388FF. Bỏ trống nếu reset.',null,false)];

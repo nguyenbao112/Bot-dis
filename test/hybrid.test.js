@@ -30,7 +30,8 @@ test('retain local if globals missing',async()=>assert.rejects(removeDuplicates(
 test('preserve unrelated commands',async()=>{const {syncSlash}=await import('../src/hybrid.js');const rows=[{type:1,name:'other'}];assert.equal(await syncSlash({fetch:async()=>rows,create:async d=>rows.push(d)}),38);assert.equal(rows.length,39)});
 test('new slash options map to the existing prefix handlers',async()=>{
  const {slashArgs}=await import('../src/hybrid.js');
- assert.deepEqual(commands.find(x=>x.name==='voicestatus').options[0].choices.map(x=>x.value),['on','off']);
+ assert.deepEqual(commands.find(x=>x.name==='voicestatus').options[0].choices.map(x=>x.value),['on','off','status']);
+ assert.equal(slashArgs('voicestatus',[]),'status');
  assert.equal(slashArgs('voicestatus',[{value:'on'}]),'on');
  assert.equal(slashArgs('style',[{name:'mau',value:'#B388FF'},{name:'font',value:'sakura'}]),'sakura #B388FF');
  assert.equal(slashArgs('panel',[{value:'mini'}]),'mini');

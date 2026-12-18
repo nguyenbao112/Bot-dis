@@ -28,6 +28,7 @@ export function monitorAudio(sessions,manager,loop,cpu){
         const gap=playbackGap(previous.get(state),sample);previous.set(state,sample);
         const {miss,bursts,late}=sampleFrames(resource);
         const complexity=adapt(resource,{gap,late,throttled});
+        recordAudio(state,{gap,late,miss,bursts,complexity});
         const udp=p.connection?.ping?.udp;
         if(underLoad(gap,peak,throttled))state.pressureUntil=Date.now()+15000;
         if(miss||late||gap>=100||peak>=120||udp>250||throttled>150){
@@ -36,4 +37,15 @@ export function monitorAudio(sessions,manager,loop,cpu){
       }catch(e){console.warn('[Audio] sample failed',e.name)}
     }
   },5000).unref();
+}
+// Bounded per-session samples. No titles, listener IDs or audio content.
+export function recordAudio(state,sample,now=Date.now()){
+ state.audioWindow=[...(state.audioWindow||[]),{...sample,at:now}].filter(x=>now-x.at<60000).slice(-12);
+}
+export function audioReport(state,now=Date.now()){
+ const rows=state?.audioWindow?.filter(x=>now-x.at<60000);
+ if(!rows?.length)return null;
+ const max=k=>Math.max(...rows.map(x=>x[k]));
+ const sum=k=>rows.reduce((n,x)=>n+x[k],0);
+ return `Hụt tối đa ${max('gap')} ms · Đọc trễ nhất ${max('late')} ms\nThiếu ${sum('miss')} gói · ${sum('bursts')} đợt · Opus ${rows.at(-1).complexity===5?'5':'mặc định'}`;
 }
