@@ -1,3 +1,4 @@
+import {guildQueue} from './core.js';
 export function styleBody(input){
  const [font,hex='#b388ff',...extra]=input.trim().toLowerCase().split(/\s+/);
  if(font==='reset'&&!input.trim().includes(' '))return {display_name_font_id:null,display_name_effect_id:null,display_name_colors:null};
@@ -14,25 +15,25 @@ export async function setStyle(rest,id,input){
  return ok?'✅ Discord đã xác nhận kiểu tên. Xem hồ sơ bot trong server này.':'Discord chưa xác nhận kiểu tên. Kiểm tra hồ sơ bot trước khi thử lại.';
 }
 export function voiceLabel(p){
- if(!p?.currentTrack)return '🌙 Chờ yêu cầu nhạc · B.play';
+ if(!p?.currentTrack)return null;
  return `${p.isPaused?'⏸️':'🎵'} ${String(p.currentTrack.title||'Luna Music').replace(/[\r\n]+/g,' ').slice(0,180)}`;
 }
 // Explicit opt-in for this voice session only. Stop when someone edits the status.
 export function voiceLabels(rest){
- const active=new Map();
+ const active=new Map(),run=guildQueue();
  function observe(channel,status){
   for(const [id,s] of active)if(s.channel===channel&&status!==s.text&&status!==s.pending)active.delete(id);
  }
- async function update(id,channel,p,enable=false){
+ function update(id,channel,p,enable=false){return run(id,async()=>{
   let s=active.get(id);
-  if(s?.busy)return false;
+
   if(s&&s.channel!==channel){active.delete(id);await rest.put(`/channels/${s.channel}/voice-status`,{body:{status:null}});s=null}
   if(!s&&enable&&channel){s={channel};active.set(id,s)}
   if(!s)return true;
   const status=voiceLabel(p);if(s.text===status)return true;
-  s.busy=true;s.pending=status;
+  s.pending=status;
   try{await rest.put(`/channels/${channel}/voice-status`,{body:{status}});s.text=status;return true}
-  catch(e){active.delete(id);throw e}finally{s.busy=false;delete s.pending}
- }
+  catch(e){if(!Object.hasOwn(s,"text")||[403,404].includes(e.status))active.delete(id);throw e}finally{delete s.pending}
+ })}
  return {active,observe,update};
 }

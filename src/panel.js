@@ -9,7 +9,7 @@ export function progress(ms,total){
   const t=Math.max(0,Math.min(Number(ms)||0,total||Infinity));
   if(!total || total<=0)return 'Thời lượng chưa rõ';
   const width=Math.max(2,16-clock(t).length-clock(total).length);
-  const n=Math.round(t/total*width);
+  const n=t>=total?width:Math.min(width-1,Math.round(t/total*width));
   return `\`${clock(t)} ${'━'.repeat(n)}●${'─'.repeat(width-n)} ${clock(total)}\``;
 }
 const modes={off:'Tắt',track:'Một bài',queue:'Cả hàng đợi'};

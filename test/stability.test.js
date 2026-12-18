@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {underLoad,interval,guardYouTube} from '../src/stability.js';
 import {boards} from '../src/board.js';
 import {stopPlayback} from '../src/stop.js';
-test('reduce refresh only under pressure',()=>{assert(underLoad(0,20,350));assert(!underLoad(0,30,'?'));assert.equal(interval({pressureUntil:20},10),9000);assert.equal(interval({pressureUntil:20},21),3000)});
+test('reduce refresh only under pressure',()=>{assert(underLoad(0,20,350));assert(!underLoad(0,30,'?'));assert.equal(interval({pressureUntil:20},10),4000);assert.equal(interval({pressureUntil:20},21),2000)});
 test('cooldown on 403 then retry',async()=>{let now=0,n=0;const plugin=guardYouTube({getStream:async()=>{n++;if(n===1)throw Error('HTTP 403');return 'ok'}},()=>now);await assert.rejects(plugin.getStream({}));await assert.rejects(plugin.getStream({}));assert.equal(n,1);now=30001;assert.equal(await plugin.getStream({}),'ok')});
 test('reuse board in same guild and channel, restore idle after stop',async()=>{
  const rows=new Map(),store={rows,save:async(id,v)=>rows.set(id,v)};let sends=0,idle=0,deleted=0;

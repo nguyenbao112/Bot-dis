@@ -21,3 +21,4 @@ test('mini supports all themes and expansion',async()=>{
  const mini=draw(false);assert.equal(mini.embeds[0].color,color);assert.equal(mini.components.length,1);assert.deepEqual(mini.components[0].components.map(b=>b.custom_id),['prev','toggle','skip','heart','expand']);assert.equal(draw(true).components[2].components[2].custom_id,'collapse');
  }}finally{await m.destroy()}
 });
+test('long mix does not show completed one second early',()=>assert.match(progress(2495000,2496000),/●─ 41:36/));

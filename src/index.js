@@ -194,11 +194,14 @@ const labels=voiceLabels(client.rest);
 client.on('raw',packet=>{
  if(packet.t==='VOICE_CHANNEL_STATUS_UPDATE')labels.observe(packet.d.id??packet.d.channel_id,packet.d.status??null);
 });
+function syncLabel(id){
+  if(closing||!labels.active.has(id))return;
+  const room=client.guilds.cache.get(id)?.members.me?.voice.channelId;
+  const p=liveTracks.has(id)&&!liveTracks.get(id).ended?manager.get(id):null;
+  void labels.update(id,room,p).catch(e=>console.warn('[Voice status]',e.code));
+}
 const monitor=setInterval(()=>{
-  if(client.isReady()&&!closing)for(const id of labels.active.keys()){
-    const room=client.guilds.cache.get(id)?.members.me?.voice.channelId;
-    void labels.update(id,room,manager.get(id)).catch(e=>console.warn('[Voice status]',e.code));
-  }
+  if(client.isReady())for(const id of labels.active.keys())syncLabel(id);
   if(client.isReady()) for(const [id,state] of sessions) inspect(id,state);
   const limit=Number(process.env.RAM_LIMIT_MB);
   if(limit>0 && process.memoryUsage().rss>limit*1048576*0.8){
@@ -262,6 +265,7 @@ manager.on('trackStart',async(p,t)=>{
   closePanel(id);
   session(id).idle=null;
   liveTracks.set(id,{title:t?.title,channel});
+  syncLabel(id);
   if(!restoring.has(id)&&client.guilds.cache.get(id)?.members.me?.voice.serverMute)handleMute(p,true);
   if(!restoring.has(id))void persist(id);
   if(!channel||!t)return;
@@ -284,11 +288,11 @@ manager.on('trackStart',async(p,t)=>{
       }catch(e){console.warn('Panel:',e.message);}finally{editing=false;}
     }
     state.refresh=refresh;
-    let nextTick=Date.now()+3000;
+    let nextTick=Date.now()+2000;
     state.timer=setInterval(()=>{
       const now=Date.now();if(now<nextTick)return;
       nextTick=now+interval(sessions.get(id),now);void refresh();
-    },3000);
+    },500);
     const collector=state.collector=m.createMessageComponentCollector();
     collector.on('end',()=>{if(panels.get(id)===state)closePanel(id)});
     collector.on('collect',async i=>{
@@ -325,6 +329,9 @@ manager.on('queueEnd',p=>{
     }
   }
   console.log(`[Voice] queue-end guild=${p.guildId} keep=${state?.keep}`);
+  const last=liveTracks.get(p.guildId);
+  if(last)last.ended=true;
+  syncLabel(p.guildId);
   closePanel(p.guildId);finish(p);
 });
 
@@ -405,7 +412,7 @@ function finish(p){
  last.timer=setTimeout(async()=>{
   last.timer=null;
   if(closing||last.stopping||liveTracks.get(id)!==last||manager.get(id)!==p||p.isPlaying||p.isPaused||p.upcomingTracks.length)return;
-  liveTracks.delete(id);closePanel(id);
+  liveTracks.delete(id);syncLabel(id);closePanel(id);
   void persist(id,{current:null,queue:[],position:0,paused:false});
   try{const m=await last.channel?.send(ended(last.title,sessions.get(id)?.keep));if(m)setTimeout(()=>m.delete().catch(()=>{}),15000).unref()}catch(e){console.warn('End notice',e.code)}
  },1800);
@@ -415,7 +422,7 @@ async function stopMusic(p,user){
  batches.delete(p.guildId);
  const id=p.guildId,last=liveTracks.get(id);if(last)last.stopping=true;
  try{const result=await stopPlayback(p,panels,closePanel,user,sessions.get(id)?.keep);
- if(result){if(liveTracks.get(id)===last)liveTracks.delete(id);void persist(id,{current:null,queue:[],position:0,paused:false})}
+ if(result){if(liveTracks.get(id)===last)liveTracks.delete(id);syncLabel(id);void persist(id,{current:null,queue:[],position:0,paused:false})}
  return result;}finally{if(last)last.stopping=false}
 }
 const loaded=install(client,async (msg,command,query) => {

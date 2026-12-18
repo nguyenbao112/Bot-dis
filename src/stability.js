@@ -1,6 +1,6 @@
 // Keep the fast path for normal operation. Defer optional UI work during CPU pressure.
 export function underLoad(gap,peak,throttled){return gap>=100||peak>=120||throttled>150}
-export function interval(state,now=Date.now()){return state?.pressureUntil>now?9000:3000}
+export function interval(state,now=Date.now()){return state?.pressureUntil>now?4000:2000}
 export const extractMs=20000;
 export function guardYouTube(plugin,clock=Date.now){
  const stream=plugin.getStream.bind(plugin);

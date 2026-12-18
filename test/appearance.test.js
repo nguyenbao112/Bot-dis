@@ -10,3 +10,7 @@ test('voice opt-in, dedup, pause and manual change',async()=>{
  await v.update('1','2',p);await v.update('1','2',p,true);await v.update('1','2',p);p.isPaused=true;await v.update('1','2',p);v.observe('2','manual');await v.update('1',null,p);assert.deepEqual(calls,['🎵 Test','⏸️ Test']);
 });
 test('leaving clears owned label',async()=>{const calls=[],v=voiceLabels({put:async(_,x)=>calls.push(x.body.status)});await v.update('1','2',null,true);await v.update('1',null,null);assert.equal(calls.at(-1),null)});
+test('idle clears title even during pending write, next track still works',async()=>{
+ const calls=[],v=voiceLabels({put:async(_,x)=>calls.push(x.body.status)}),p={currentTrack:{title:'A'}};
+ await v.update('1','2',p,true);p.isPaused=true;await Promise.all([v.update('1','2',p),v.update('1','2',null)]);await v.update('1','2',null);await v.update('1','2',{currentTrack:{title:'B'}});assert.deepEqual(calls,['🎵 A','⏸️ A',null,'🎵 B']);
+});

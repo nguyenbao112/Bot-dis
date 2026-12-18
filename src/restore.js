@@ -1,3 +1,4 @@
+import {ahead} from './buffer.js';
 import {randomUUID} from "node:crypto";
 // ZiPlayer 1.0.5 does not expose an initial offset on play(). Use the
 // SoundCloud client's native ms seek on the first request, not play + seek.
@@ -6,14 +7,20 @@ export function resumeSource(plugin){
  const normal=plugin.getStream.bind(plugin);
  plugin.getStream=async function(track,signal){
   const job=pending.get(track.lunaRestore);
-  if(!job||job.url!==track.url||typeof this.client?.downloadTrack!=='function')return normal(track,signal);
+  if(!job||job.url!==track.url||typeof this.client?.downloadTrack!=='function'){
+   const info=await normal(track,signal);
+   if(!info||track.isLive)return info;
+   const recreate=info.recreate;
+   return {...info,stream:ahead(info.stream),recreate:recreate?async(...args)=>ahead(await recreate(...args)):undefined};
+  }
   await this.ensureReady();
   signal?.throwIfAborted();
   const stream=await this.client.downloadTrack(track.url,{seek:job.ms});
   if(!stream)throw Error('Empty restore stream');
   if(signal?.aborted||!pending.has(track.lunaRestore)){stream.destroy();throw Error('Stale restore')}
   job.stream=stream;
-  return {stream,type:'arbitrary',metadata:track.metadata};
+  if(Number.isFinite(stream.metadata?.start))job.offset=stream.metadata.start;
+  return {stream:ahead(stream),type:'arbitrary',metadata:track.metadata};
  };
  return plugin;
 }
@@ -30,7 +37,7 @@ export async function restoreTrack(p,data,mark){
   if(ms){
    const session=job.stream&&p.bus.querySync(p.playerId,'playbackSessionInternal');
    if(session?.track?.url===t.url&&typeof session.setPlaybackOffset==='function'){
-    session.setPlaybackOffset(ms);mark('native-seek');
+    session.setPlaybackOffset(job.offset??ms);mark('native-seek');
    }else{const moved=await p.seek(ms);mark(`fallback-seek=${moved}`)}
   }
   if(data.paused&&p.currentTrack?.url===t.url)await p.pause();
