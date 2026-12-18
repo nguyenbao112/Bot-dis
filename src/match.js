@@ -17,8 +17,24 @@ export function select(query, tracks){
   }
   return tracks.slice(0,8).reduce((best,t)=>!best || score(t)>score(best)?t:best,null);
 }
-export async function request(player,query,id,single=false){
-  const result=await player.search(query,id);
+export async function searchMusic(player,query,id,scOnly=false){
+  const direct=/^(https?:\/\/|[a-z]+:)/i.test(query);
+  if(scOnly || (!direct && process.env.SOUNDCLOUD_FIRST!=='off')){
+    try{
+      const r=await player.search(query,{requestedBy:id,plugin:'soundcloud',signal:AbortSignal.timeout(8000)});
+      const tracks=(r?.tracks??[]).filter(t=>t.source==='soundcloud');
+      if(scOnly)return {...r,tracks};
+      const best=select(query,tracks);
+      if(best){
+        const tokens=new Set(clean([best.title,best.author,best.metadata?.author].join(' ')).split(' '));
+        if(version(query)===version(best.title)&&clean(query).split(' ').every(w=>tokens.has(w)))return {tracks:[best]};
+      }
+    }catch(e){if(scOnly)throw e;}
+  }
+  return player.search(query,id);
+}
+export async function request(player,query,id,single=false,scOnly=false){
+  const result=await searchMusic(player,query,id,scOnly);
   if(!result?.tracks?.length) throw Error('No tracks');
   if(single && result.playlist)return {playlistRejected:true};
   const queue=[player.currentTrack,...(player.upcomingTracks??[])];

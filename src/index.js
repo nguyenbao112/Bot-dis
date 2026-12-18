@@ -402,15 +402,10 @@ install(client,async (msg,command,query) => {
         }
 
         try {
-          let searchQuery = await resolved;
-          const isUrl = searchQuery.startsWith("http://") || searchQuery.startsWith("https://");
-
-          if ((command === "scplay" || command === "sc") && !isUrl && !searchQuery.startsWith("scsearch:")) {
-            searchQuery = `scsearch:${searchQuery}`;
-          }
-
+          const searchQuery=await resolved;
+          const scOnly=command==='scplay'||command==='sc';
           if(nextSong && msg.author.id!==MUSIC_ADMIN_ID && (!canControl(activePlayer.currentTrack,msg.author.id) || msg.member.voice.channelId!==msg.guild.members.me?.voice.channelId))return await update({content:denied});
-          const result = await request(activePlayer, searchQuery, msg.author.id,nextSong);
+          const result = await request(activePlayer, searchQuery, msg.author.id,nextSong,scOnly);
           if(result.playlistRejected)return await update({content:'❌ B.pn chỉ nhận một bài.'});
           if(nextSong && result.track && await prioritize(activePlayer,result.track))return await update({content:`⏭️ Tiếp theo: **${result.track.title}**`});
           if (result.duplicate) return await update({ content: "🎧 Bài đã có trong hàng đợi hoặc đang phát." });
@@ -432,8 +427,8 @@ install(client,async (msg,command,query) => {
 
           return;
         } catch (error) {
-          console.error("❌ PLAY ERROR:", error);
-          return update({ content: "❌ Không thể tải/phát bài hát này." });
+          console.error('PLAY ERROR',error?.code,String(error?.message??error).slice(0,180));
+          return update({ content: "❌ Không tải được nguồn nhạc. Thử `/soundcloud` kèm tên bài thay vì link YouTube." });
         }
       }); } finally { state.busy--; }
     }

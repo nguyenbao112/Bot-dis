@@ -10,3 +10,8 @@ test('keep alternate versions',()=>assert(!same(a,b)));
 test('unknown artist',()=>assert(!same(a,{...a,author:null})));
 test('skip current',async()=>assert((await request({currentTrack:a,search:async()=>({tracks:[a]})},'test','1')).duplicate));
 test('playlist',async()=>{const result=await request({currentTrack:a,search:async()=>({tracks:[a,b,b],playlist:{}}),play:async r=>r},'test','1');assert.deepEqual(result.tracks,[b])});
+import {searchMusic} from '../src/match.js';
+test('soundcloud receives plain text',async()=>{const calls=[];await searchMusic({search:async(...args)=>{calls.push(args);return {tracks:[]}}},'hello','1',true);assert.equal(calls.length,1);assert.equal(calls[0][0],'hello');assert.equal(calls[0][1].plugin,'soundcloud')});
+test('matching SC avoids second search',async()=>{let n=0;await searchMusic({search:async()=>{n++;return {tracks:[{title:'Hello',source:'soundcloud'}]}}},'hello','1');assert.equal(n,1)});
+test('direct URL preserved',async()=>{const url='https://youtu.be/example';assert.equal(await searchMusic({search:(q,id)=>id},url,'1'),'1')});
+test('wrong version falls back',async()=>{const p={search:(q,opt)=>opt==='1'?'fallback':{tracks:[{title:'hello remix',source:'soundcloud'}]}};assert.equal(await searchMusic(p,'hello','1'),'fallback')});
