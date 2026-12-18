@@ -1,3 +1,4 @@
+import {lunaText} from "./icons.js";
 import {syncMute,heldByMute} from './mute.js';
 import {memory,capture,ended} from './memory.js';
 import {monitorAudio} from "./diagnostics.js";
@@ -197,7 +198,7 @@ const audioSettings=new Map();
 const card = title => new EmbedBuilder().setColor(0x9985ff).setTitle(title);
 function notice(text) {
   const color = /^(❌|🔒)/u.test(text) ? 0xff7187 : /^(🔎|🏓)/u.test(text) ? 0x9985ff : 0x42d9b0;
-  return { embeds: [new EmbedBuilder().setColor(color).setDescription(text.slice(0, 3900))], allowedMentions: { parse: [], repliedUser: false } };
+  return { embeds: [new EmbedBuilder().setColor(color).setDescription(lunaText(text.slice(0, 3900)))], allowedMentions: { parse: [], repliedUser: false } };
 }
 const panels=new Map();
 const render=(p,t)=>panel(p,t,client.users.cache.get(t.requestedBy)?.username||t.requestedBy,sessions.get(p.guildId)?.keep);
@@ -244,7 +245,7 @@ manager.on('trackStart',async(p,t)=>{
         await i.deferUpdate();
         if(i.customId==='toggle' && i.guild.members.me?.voice.serverMute)return await i.followUp({content:'🔇 Hãy mở mic bot trên server trước.',ephemeral:true});
         const text=await enqueue(id,()=>valid()?action(p,i,()=>stopMusic(p,i.user.id)):'Bảng đã hết hiệu lực.');
-        if(text)await i.followUp({content:text,ephemeral:true,allowedMentions:{parse:[]}});
+        if(text)await i.followUp({content:lunaText(text),ephemeral:true,allowedMentions:{parse:[]}});
         if(i.customId!=="stop" && valid())void persist(id);
         await refresh();
       }catch(e){console.warn('Panel action:',e.message);if(i.deferred)await i.followUp({content:'Không thể thực hiện lúc này.',ephemeral:true}).catch(()=>{});}

@@ -1,3 +1,4 @@
+import {lunaText} from "./icons.js";
 import {loadSettings,saveSetting} from './settings.js';
 import {ChannelType,Events,MessageFlags} from 'discord.js';
 import {readFileSync,writeFileSync,renameSync} from 'node:fs';
@@ -88,15 +89,15 @@ export function install(client,run,pool=null){
       if(!admin&&!cfg.slash)return await i.reply({content:'Lệnh / đang tắt. Dùng B.help.',flags:MessageFlags.Ephemeral});
       await i.deferReply(admin||['help','ping'].includes(c)?{flags:MessageFlags.Ephemeral}:{});
       if(admin){
-        if(i.user.id!==MUSIC_ADMIN_ID)return await i.editReply('🔒 Chỉ Music Admin có thể cấu hình.');
+        if(i.user.id!==MUSIC_ADMIN_ID)return await i.editReply(lunaText('🔒 Chỉ Music Admin có thể cấu hình.'));
         if(c==='setup'){
           const channel=i.options.getChannel('kenh',true);
-          if(!channel.permissionsFor(i.guild.members.me)?.has(['ViewChannel','SendMessages','EmbedLinks']))return await i.editReply('Bot cần quyền xem, gửi tin và nhúng liên kết trong kênh này.');
+          if(!channel.permissionsFor(i.guild.members.me)?.has(['ViewChannel','SendMessages','EmbedLinks']))return await i.editReply(lunaText('Bot cần quyền xem, gửi tin và nhúng liên kết trong kênh này.'));
           cfg.channel=channel.id;cfg.requests=true;
         }else for(const x of i.options.data)if(['slash','requests','prefix'].includes(x.name))cfg[x.name]=x.value==='on';
-        if(!cfg.slash&&!cfg.prefix)return await i.editReply('Hãy giữ ít nhất một cách điều khiển: / hoặc B.');
-        if(cfg.requests&&!cfg.channel)return await i.editReply('Chọn kênh bằng /setup trước.');
-        if(!ready)return await i.editReply('⚠️ PostgreSQL chưa sẵn sàng. Thử lại sau 30 giây.');
+        if(!cfg.slash&&!cfg.prefix)return await i.editReply(lunaText('Hãy giữ ít nhất một cách điều khiển: / hoặc B.'));
+        if(cfg.requests&&!cfg.channel)return await i.editReply(lunaText('Chọn kênh bằng /setup trước.'));
+        if(!ready)return await i.editReply(lunaText('⚠️ PostgreSQL chưa sẵn sàng. Thử lại sau 30 giây.'));
         if(i.options.data.length){
           const next={...store,[i.guildId]:cfg};
           if(pool){
@@ -105,11 +106,11 @@ export function install(client,run,pool=null){
           }else{writeFileSync(file+'.tmp',JSON.stringify(next),{mode:0o600});renameSync(file+'.tmp',file);store=next;}
         }
         const state=x=>x?'Bật':'Tắt';
-        return await i.editReply(`🎧 **Cách nhận lệnh**\n/ · ${state(cfg.slash)}\nB. · ${state(cfg.prefix)}\nTên bài và link · ${state(cfg.requests)} ${cfg.channel?`<#${cfg.channel}>`:''}\nLưu trữ: ${pool?(i.options.data.length?'Đã lưu PostgreSQL':'PostgreSQL'):'Tệp tạm (có thể mất khi deploy)'}`);
+        return await i.editReply(lunaText(`🎧 **Cách nhận lệnh**\n/ · ${state(cfg.slash)}\nB. · ${state(cfg.prefix)}\nTên bài và link · ${state(cfg.requests)} ${cfg.channel?`<#${cfg.channel}>`:''}\nLưu trữ: ${pool?(i.options.data.length?'Đã lưu PostgreSQL':'PostgreSQL'):'Tệp tạm (có thể mất khi deploy)'}`));
       }
       const msg={guildId:i.guildId,guild:i.guild,id:i.id,author:i.user,member:i.member,channel:i.channel,createdTimestamp:i.createdTimestamp,removeResponse:async()=>{await i.deleteReply();msg.removed=true},reply:data=>i.editReply(data)};
       await run(msg,c==='soundcloud'?'scplay':c,String(i.options.data[0]?.value??(['247','autoplay'].includes(c)?'status':'')));
-      if(!i.replied&&!msg.removed)await i.editReply('Không thể xử lý lệnh lúc này.');
+      if(!i.replied&&!msg.removed)await i.editReply(lunaText('Không thể xử lý lệnh lúc này.'));
     }catch(e){console.warn('Slash:',e.message);if(i.deferred&&!i.replied)await i.editReply('Không thể xử lý lệnh.').catch(()=>{});}
   });
   return initial;
