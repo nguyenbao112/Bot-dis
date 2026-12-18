@@ -1,3 +1,4 @@
+import {libraryView} from './library-ui.js';
 import {library} from './library.js';
 import {guardian} from './guardian.js';
 import {boards} from './board.js';
@@ -396,7 +397,7 @@ const loaded=install(client,async (msg,command,query) => {
     if(command==='library'){
       const result=await shelf(msg.author.id,query,manager.get(msg.guildId)?.currentTrack);
       if(!result.url){
-        if(msg.privateLibrary)return await reply(result.text);
+        if(msg.privateLibrary)return await reply(libraryView(result));
         try{await msg.author.send({content:result.text,allowedMentions:{parse:[]}})}
         catch{return await reply('Không gửi được tin riêng. Dùng /library nhé.')}
         return await reply('💜 Đã gửi thư viện qua tin riêng.');
@@ -522,7 +523,8 @@ const loaded=install(client,async (msg,command,query) => {
         const payload = notice(content);
         const message = await status;
         try {
-          if (message) expire(await message.edit(payload),command,content,msg.removeResponse);
+          if(msg.privateLibrary)await msg.reply(payload);
+          else if (message) expire(await message.edit(payload),command,content,msg.removeResponse);
           else await reply(content);
         } catch (error) {
           console.warn("Update failed:", error.message);

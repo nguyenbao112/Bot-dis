@@ -1,0 +1,17 @@
+const row=(...components)=>({type:1,components});
+const button=(cmd,label,style=2)=>({type:2,style,label,custom_id:'lib:'+cmd});
+const menu=(cmd,placeholder,options)=>row({type:3,custom_id:'lib:'+cmd,placeholder,options});
+export function libraryView(r){
+ const components=[];
+ const nav=[button('list','Thư viện'),button('show tim','💜 Yêu thích'),button('save','Lưu bài đang phát',1)];
+ if(r.shelves?.length)components.push(menu('show','Chọn playlist',r.shelves.slice(0,25).map(x=>({label:`${x.shelf} · ${x.n} bài`,value:x.shelf}))));
+ if(r.songs?.length){
+  const choices=r.songs.map((x,i)=>({label:`${i+1}. ${x.title}`.slice(0,98),value:String(x.id)}));
+  components.push(menu('play','▶ Phát hoặc thêm vào hàng đợi',choices),menu('confirm','Xóa một bài…',choices));
+ }
+ if(r.page>1)nav.push(button(`show ${r.name} ${r.page-1}`,'← Trước'));
+ if(r.more)nav.push(button(`show ${r.name} ${r.page+1}`,'Sau →'));
+ if(r.confirm)components.push(row(button('remove '+r.confirm,'Xác nhận xóa',4),button('list','Hủy')));
+ else components.push(row(...nav));
+ return {content:'',embeds:[{color:0x995af7,title:'🌙  Luna Library',description:r.text}],components,allowedMentions:{parse:[]}};
+}

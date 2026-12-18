@@ -83,12 +83,15 @@ export function install(client,run,pool=null){
     }catch(e){console.error('Slash sync failed:',e.code,e.message)}
   });
   client.on(Events.InteractionCreate,async i=>{
-    if(!i.isChatInputCommand()||!i.inCachedGuild()||!Object.hasOwn(names,i.commandName))return;
-    const c=i.commandName, admin=['setup','settings'].includes(c);
+    const lib=i.customId?.startsWith('lib:') && i.inCachedGuild();
+    const action=lib?[i.customId.slice(4),...(i.values||[])].join(' '):null;
+    if(!lib && (!i.isChatInputCommand()||!i.inCachedGuild()||!Object.hasOwn(names,i.commandName)))return;
+    const c=lib?'library':i.commandName, admin=['setup','settings'].includes(c);
     try{
       const cfg={...config(i.guildId)};
       if(!admin&&!cfg.slash)return await i.reply({content:'Lệnh / đang tắt. Dùng B.help.',flags:MessageFlags.Ephemeral});
-      await i.deferReply(admin||['help','ping','library'].includes(c)?{flags:MessageFlags.Ephemeral}:{});
+      if(lib&&!action.startsWith('play '))await i.deferUpdate();
+      else await i.deferReply(admin||['help','ping','library'].includes(c)?{flags:MessageFlags.Ephemeral}:{});
       if(admin){
         if(i.user.id!==MUSIC_ADMIN_ID)return await i.editReply(lunaText('🔒 Chỉ Music Admin có thể cấu hình.'));
         if(c==='setup'){
@@ -110,7 +113,7 @@ export function install(client,run,pool=null){
         return await i.editReply(lunaText(`🎧 **Cách nhận lệnh**\n/ · ${state(cfg.slash)}\nB. · ${state(cfg.prefix)}\nTên bài và link · ${state(cfg.requests)} ${cfg.channel?`<#${cfg.channel}>`:''}\nLưu trữ: ${pool?(i.options.data.length?'Đã lưu PostgreSQL':'PostgreSQL'):'Tệp tạm (có thể mất khi deploy)'}`));
       }
       const msg={privateLibrary:true,guildId:i.guildId,guild:i.guild,id:i.id,author:i.user,member:i.member,channel:i.channel,createdTimestamp:i.createdTimestamp,removeResponse:async()=>{await i.deleteReply();msg.removed=true},reply:data=>i.editReply(data)};
-      await run(msg,c==='soundcloud'?'scplay':c,String(i.options.data[0]?.value??(['247','autoplay'].includes(c)?'status':'')));
+      await run(msg,c==='soundcloud'?'scplay':c,action??String(i.options.data[0]?.value??(['247','autoplay'].includes(c)?'status':'')));
       if(!i.replied&&!msg.removed)await i.editReply(lunaText('Không thể xử lý lệnh lúc này.'));
     }catch(e){console.warn('Slash:',e.message);if(i.deferred&&!i.replied)await i.editReply('Không thể xử lý lệnh.').catch(()=>{});}
   });

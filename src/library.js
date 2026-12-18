@@ -10,7 +10,11 @@ export function library(pool){
    const run=async(sql,...args)=>(await pool.query(sql,[user,...args])).rows;
    if(op==='list'){
     const rows=await run('SELECT shelf,count(*) AS n FROM luna_library WHERE owner=$1 GROUP BY shelf ORDER BY shelf LIMIT 30');
-    return {text:help+'\n'+(rows.map(r=>`• ${r.shelf} (${r.n})`).join('\n')||'Chưa có bài. Nhấn 💜 trên bảng phát nhạc.')};
+    return {shelves:rows,text:help+'\n'+(rows.map(r=>`• ${r.shelf} (${r.n})`).join('\n')||'Chưa có bài. Nhấn 💜 trên bảng phát nhạc.')};
+   }
+   if(op==='confirm'&&/^\d{1,18}$/.test(arg)){
+    const [song]=await run('SELECT title FROM luna_library WHERE owner=$1 AND id=$2',arg);
+    return song?{confirm:arg,text:`Xóa **${song.title}** khỏi thư viện?`}:{text:'Không tìm thấy bài.'};
    }
    if(['play','remove'].includes(op)&&/^\d{1,18}$/.test(arg)&&!rest.length){
     const [r]=await run(op==='play'?'SELECT url FROM luna_library WHERE owner=$1 AND id=$2':'DELETE FROM luna_library WHERE owner=$1 AND id=$2 RETURNING id',arg);
@@ -25,8 +29,9 @@ export function library(pool){
    }
    if(op==='show'&&/^([1-9]\d{0,4})$/.test(rest.join(' ')||'1')){
     const page=Number(rest[0]||1);
-    const rows=await run('SELECT id,title FROM luna_library WHERE owner=$1 AND shelf=$2 ORDER BY id DESC LIMIT 10 OFFSET $3',name,(page-1)*10);
-    return {text:`💜 **${name}** · Trang ${page} · Dùng play hoặc remove kèm mã\n`+(rows.map(r=>`\`${r.id}\` ${r.title.replace(/[\r\n`@]/g,' ')}`).join('\n')||'Trang trống.')};
+    const rows=await run('SELECT id,title FROM luna_library WHERE owner=$1 AND shelf=$2 ORDER BY id DESC LIMIT 11 OFFSET $3',name,(page-1)*10);
+    const more=rows.length>10;rows.splice(10);
+    return {songs:rows,name,page,more,text:`💜 **${name}** · Trang ${page} · Dùng play hoặc remove kèm mã\n`+(rows.map(r=>`\`${r.id}\` ${r.title.replace(/[\r\n`@]/g,' ')}`).join('\n')||'Trang trống.')};
    }
    return {text:help};
   }catch(e){console.warn('[Library]',e.code);return {text:'⚠️ Không truy cập được thư viện. Thử lại sau.'}}

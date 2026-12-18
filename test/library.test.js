@@ -11,3 +11,10 @@ test('invalid save and missing database',async()=>{
  assert.match((await library(null)('a')).text,/PostgreSQL/);
  assert.match((await library({query:async()=>{}})('a','save')).text,/liên kết/);
 });
+import {libraryView} from '../src/library-ui.js';
+test('private library pages, selection and confirmation',()=>{
+ const ui=libraryView({text:'abc',songs:[{title:'Song',id:'23'}],page:2,name:'test',more:true});
+ assert.equal(ui.components[0].components[0].options[0].value,'23');
+ assert.equal(ui.components[2].components.length,5);
+ assert.equal(libraryView({text:'?',confirm:'23'}).components[0].components[0].custom_id,'lib:remove 23');
+});
