@@ -26,7 +26,7 @@ const pages=[
  ['🎛️','Các nút trên bảng nhạc',[]],
  ['🔎','Khi bot không hoạt động',[]],
  ['🌙','Trạng thái & giao diện',[
- ['voicestatus','voicestatus on','Music Admin vào cùng phòng với bot, chọn Bật để thay trạng thái phòng bằng tên bài. Chọn Tắt để xóa. Bật lại sau khi bot khởi động lại.'],
+ ['voicestatus','voicestatus on','Music Admin vào cùng phòng với bot, chọn Bật để thay trạng thái phòng bằng tên bài. Chọn Tắt để xóa. Tự bật lại khi bot kết nối lại đúng phòng.'],
  ['smartpause','smartpause status','Xem chế độ tự dừng sau 30 giây phòng trống khi bật 24/7. Music Admin có thể bật hoặc tắt.'],
  ['panel','panel mini','Music Admin chọn mini, full hoặc màu viền. Bật/tắt bảng cố định khi đã dừng nhạc.'],
  ['style','style sakura #B388FF','Music Admin chọn font và màu. Chọn reset và để trống màu để bỏ kiểu.']]]

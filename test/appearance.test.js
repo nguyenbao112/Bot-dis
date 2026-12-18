@@ -14,3 +14,10 @@ test('idle clears title even during pending write, next track still works',async
  const calls=[],v=voiceLabels({put:async(_,x)=>calls.push(x.body.status)}),p={currentTrack:{title:'A'}};
  await v.update('1','2',p,true);p.isPaused=true;await Promise.all([v.update('1','2',p),v.update('1','2',null)]);await v.update('1','2',null);await v.update('1','2',{currentTrack:{title:'B'}});assert.deepEqual(calls,['🎵 A','⏸️ A',null,'🎵 B']);
 });
+test('persisted opt-in survives restart only in matching room and manual edits revoke it',async()=>{
+ const calls=[],rest={put:async(_,x)=>calls.push(x.body.status)};let saved='2';
+ const v=voiceLabels(rest,()=>{saved=null});const p={currentTrack:{title:'Track'}};
+ await v.resume('1','3',p,saved);await v.resume('1','2',null,saved);await v.update('1','2',p);
+ v.observe('2','manual');await voiceLabels(rest).resume('1','2',p,saved);
+ assert.deepEqual(calls,[null,'🎵 Track']);assert.equal(saved,null);
+});

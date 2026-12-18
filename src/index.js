@@ -168,6 +168,7 @@ function watchVoice(p,conn,current){
  const connection=conn??p.connection;
  watch(p,connection,current);
  guardVoice(p,connection);
+ syncLabel(p.guildId,true);
 }
 function handleMute(p,muted,away=false){
   if(!p||closing)return;
@@ -197,15 +198,17 @@ client.on(Events.VoiceStateUpdate,(old,next)=>{
   if(sessions.has(id)) inspect(id,session(id));
 });
 client.on(Events.GuildDelete,g=>{sessions.delete(g.id);audioSettings.delete(g.id);closePanel(g.id);});
-const labels=voiceLabels(client.rest);
+const labels=voiceLabels(client.rest,(id,channel)=>{
+ if(!closing&&music.rows.get(id)?.statusRoom===channel)void music.save(id,{statusRoom:null});
+});
 client.on('raw',packet=>{
  if(packet.t==='VOICE_CHANNEL_STATUS_UPDATE')labels.observe(packet.d.id??packet.d.channel_id,packet.d.status??null);
 });
-function syncLabel(id){
-  if(closing||!labels.active.has(id))return;
+function syncLabel(id,resume=false){
+  if(closing||(!resume&&!labels.active.has(id)))return;
   const room=client.guilds.cache.get(id)?.members.me?.voice.channelId;
   const p=liveTracks.has(id)&&!liveTracks.get(id).ended?manager.get(id):null;
-  void labels.update(id,room,p).catch(e=>console.warn('[Voice status]',e.code));
+  void (resume&&!labels.active.has(id)?labels.resume(id,room,p,music.rows.get(id)?.statusRoom):labels.update(id,room,p)).catch(e=>console.warn('[Voice status]',e.code));
 }
 const monitor=setInterval(()=>{
   if(client.isReady())for(const id of labels.active.keys())syncLabel(id);
@@ -273,7 +276,7 @@ manager.on('trackStart',async(p,t)=>{
   session(id).idle=null;
   session(id).failedJoin=false;
   liveTracks.set(id,{title:t?.title,channel});
-  syncLabel(id);
+  syncLabel(id,true);
   if(!restoring.has(id)&&client.guilds.cache.get(id)?.members.me?.voice.serverMute)handleMute(p,true);
   if(!restoring.has(id))void persist(id);
   if(!channel||!t)return;
@@ -469,8 +472,13 @@ const loaded=install(client,async (msg,command,query) => {
         const mode=query.trim().toLowerCase();
         if(!['on','off'].includes(mode))return reply('`B.voicestatus on` thay trạng thái phòng hiện tại bằng tên bài. `B.voicestatus off` xóa trạng thái Luna.');
         if(mode==='on'&&(!room||room!==msg.member.voice.channelId))return reply('Vào cùng phòng thoại với bot trước nhé.');
-        const ok=await labels.update(msg.guildId,mode==='on'?room:null,manager.get(msg.guildId),mode==='on');
-        return reply(ok?(mode==='on'?'✅ Bật tên bài trong phòng này đến khi bot rời hoặc khởi động lại.':'Đã tắt trạng thái nhạc.'):'Đang cập nhật, thử lại sau.');
+        const id=msg.guildId,on=mode==='on';
+        const p=liveTracks.has(id)&&!liveTracks.get(id).ended?manager.get(id):null;
+        const disabled=!on&&await music.save(id,{statusRoom:null});
+        await labels.update(id,on?room:null,p,on);
+        const saved=on?await music.save(id,{statusRoom:room}):disabled;
+        if(!saved)return reply('⚠️ Đã đổi trạng thái nhưng chưa lưu được vào PostgreSQL. Hãy thử lại sau.');
+        return reply(on?'✅ Đã lưu Voice Status cho phòng này. Bot tự bật lại khi kết nối lại.':'✅ Đã tắt và lưu lựa chọn Voice Status.');
       }catch(e){return reply(`Discord không cho cập nhật. Kiểm tra quyền hoặc tính năng được hỗ trợ. Mã: ${e.code??'không rõ'}`)}
     }
     if(command==='smartpause'){

@@ -18,11 +18,11 @@ export function voiceLabel(p){
  if(!p?.currentTrack)return null;
  return `${p.isPaused?'⏸️':'🎵'} ${String(p.currentTrack.title||'Luna Music').replace(/[\r\n]+/g,' ').slice(0,180)}`;
 }
-// Explicit opt-in for this voice session only. Stop when someone edits the status.
-export function voiceLabels(rest){
+// Reclaim only the opted-in room. Manual edits revoke ownership.
+export function voiceLabels(rest,onEdit=()=>{}){
  const active=new Map(),run=guildQueue();
  function observe(channel,status){
-  for(const [id,s] of active)if(s.channel===channel&&status!==s.text&&status!==s.pending)active.delete(id);
+  for(const [id,s] of active)if(s.channel===channel&&status!==s.text&&status!==s.pending){active.delete(id);onEdit(id,channel)}
  }
  function update(id,channel,p,enable=false){return run(id,async()=>{
   let s=active.get(id);
@@ -35,5 +35,9 @@ export function voiceLabels(rest){
   try{await rest.put(`/channels/${channel}/voice-status`,{body:{status}});s.text=status;return true}
   catch(e){if(!Object.hasOwn(s,"text")||[403,404].includes(e.status))active.delete(id);throw e}finally{delete s.pending}
  })}
- return {active,observe,update};
+ function resume(id,channel,p,saved){
+  if(!channel||saved!==channel)return Promise.resolve(false);
+  return update(id,channel,p,true);
+ }
+ return {active,observe,update,resume};
 }
