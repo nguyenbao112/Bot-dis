@@ -1,3 +1,4 @@
+import {memory,capture,ended} from './memory.js';
 import {monitorAudio} from "./diagnostics.js";
 import {database} from './settings.js';
 import {stopPlayback} from "./stop.js";
@@ -127,7 +128,10 @@ function inspect(id,state){
   }
   const empty=!channel.members.some(m=>!m.user.bot);
   const idle=!p.currentTrack && !p.isPlaying && !p.isPaused && !p.upcomingTracks?.length && !state.busy;
+  if(idle && liveTracks.has(id) && !liveTracks.get(id).timer)finish(p);
   if(shouldLeave(state,empty,idle,Date.now()) && !state.busy){
+    liveTracks.delete(id);
+    void persist(id,{current:null,queue:[],voice:null,position:0});
     sessions.delete(id);
     closePanel(id);
     Promise.resolve(manager.destroy(id)).catch(e=>console.warn(e.message));
@@ -198,6 +202,8 @@ function closePanel(id){
 manager.on('trackStart',async(p,t)=>{
   const id=p.guildId, channel=p.textChannel||client.channels.cache.get(p.textChannelId);
   closePanel(id);
+  liveTracks.set(id,{title:t?.title,channel});
+  if(!restoring.has(id))void persist(id);
   if(!channel||!t)return;
   const state={}; panels.set(id,state);
   const valid=()=>panels.get(id)===state && manager.get(id)===p && !!p.currentTrack;
@@ -223,15 +229,16 @@ manager.on('trackStart',async(p,t)=>{
       if(!acceptEvent(i.id))return;
       try{
         await i.deferUpdate();
-        const text=await enqueue(id,()=>valid()?action(p,i,()=>stopPlayback(p,panels,closePanel,i.user.id,sessions.get(id)?.keep)):'Bảng đã hết hiệu lực.');
+        const text=await enqueue(id,()=>valid()?action(p,i,()=>stopMusic(p,i.user.id)):'Bảng đã hết hiệu lực.');
         if(text)await i.followUp({content:text,ephemeral:true,allowedMentions:{parse:[]}});
+        if(i.customId!=="stop" && valid())void persist(id);
         await refresh();
       }catch(e){console.warn('Panel action:',e.message);if(i.deferred)await i.followUp({content:'Không thể thực hiện lúc này.',ephemeral:true}).catch(()=>{});}
     });
   }catch(e){if(panels.get(id)===state)closePanel(id);console.warn('Panel:',e.message);}
 });
-manager.on('trackEnd',p=>closePanel(p.guildId));
-manager.on('queueEnd',p=>closePanel(p.guildId));
+manager.on('trackEnd',p=>{closePanel(p.guildId);finish(p)});
+manager.on('queueEnd',p=>{closePanel(p.guildId);finish(p)});
 
 manager.on("playerError", (player, error, track) => {
   console.error("========================================");
@@ -247,6 +254,70 @@ manager.on("playerError", (player, error, track) => {
 
 installGuide(client);
 const settingsPool=await database(process.env.DATABASE_URL);
+const music=memory(settingsPool);
+const liveTracks=new Map(), restoring=new Set();
+function persist(id,patch={}){
+ const p=manager.get(id),state=sessions.get(id);
+ try{
+ const voice=client.guilds.cache.get(id)?.members.me?.voice.channelId;
+ return music.save(id,{...(p && !restoring.has(id)?capture(p):{}),...(state?{keep:state.keep}:{}),...(voice?{voice}:{}),...(p?.textChannelId?{text:p.textChannelId}:{}),audio:audioSettings.get(id)||{},...patch});
+ }catch(e){console.warn('[DB] snapshot',e.name);return Promise.resolve(false)}
+}
+function sessionOptions(id){return {volume:music.rows.get(id)?.volume??100,...options(audioSettings.get(id)),antiStuck:{enabled:true,maxRetries:3,retryDelayMs:1000,reusePreloadFirst:true,reduceQualityOnRetry:true},leaveOnEmpty:false,leaveOnEnd:false,extractorTimeout:60000,lowPerformance:false}}
+async function preferences(p,data){
+ if(!data)return;
+ p.loop(data.loop||'off');p.autoPlay(!!data.auto);
+ if(data.eq)await p.filter.applyFilter(data.eq);
+}
+async function restoreMusic(){
+ for(const [id,data] of music.rows){
+  if(!client.guilds.cache.has(id)||manager.get(id))continue;
+  audioSettings.set(id,data.audio||{});
+  if(!data.keep)continue;
+  session(id).keep=true;
+  const voice=client.channels.cache.get(data.voice);
+  if(!voice?.isVoiceBased()||voice.guildId!==id||!voice.joinable)continue;
+  restoring.add(id);
+  try{
+   const p=await manager.create(id,sessionOptions(id));
+   const text=client.channels.cache.get(data.text);
+   if(text?.guildId===id){p.textChannel=text;p.textChannelId=text.id}
+   watch(p,await p.connect(voice,{selfDeaf:true}),()=>manager.get(id));
+   await preferences(p,data);
+   if(data.current && data.current.requestedBy){
+    const ok=await p.play(data.current,data.current.requestedBy);
+    if(ok && data.position>0 && !data.current.isLive && data.position<data.current.duration)await p.seek(data.position);
+    if(ok && data.paused)await p.pause();
+   }
+   if(data.queue?.length){p.queue.addMultiple(data.queue);if(!data.current)await p.play(null)}
+  }catch(e){console.warn('[DB] voice restore failed',e.name)}finally{restoring.delete(id)}
+ }
+}
+async function loadMusic(){
+ try{await music.load();if(settingsPool)console.log('[DB] Music ready:',music.rows.size,'servers');}
+ catch(e){console.warn('[DB] music load failed',e.code);setTimeout(loadMusic,30000).unref();return;}
+ if(client.isReady())await restoreMusic();else client.once(Events.ClientReady,restoreMusic);
+}
+const musicReady=loadMusic();
+const checkpoint=setInterval(()=>{if(!closing)for(const id of sessions.keys())if(manager.get(id)&&!restoring.has(id))void persist(id)},15000).unref();
+function finish(p){
+ const id=p.guildId,last=liveTracks.get(id);
+ if(!last||closing||last.stopping)return;
+ clearTimeout(last.timer);
+ last.timer=setTimeout(async()=>{
+  last.timer=null;
+  if(closing||last.stopping||liveTracks.get(id)!==last||manager.get(id)!==p||p.isPlaying||p.isPaused||p.upcomingTracks.length)return;
+  liveTracks.delete(id);closePanel(id);
+  void persist(id,{current:null,queue:[],position:0,paused:false});
+  try{const m=await last.channel?.send(ended(last.title,sessions.get(id)?.keep));if(m)setTimeout(()=>m.delete().catch(()=>{}),15000).unref()}catch(e){console.warn('End notice',e.code)}
+ },1800);
+}
+async function stopMusic(p,user){
+ const id=p.guildId,last=liveTracks.get(id);if(last)last.stopping=true;
+ try{const result=await stopPlayback(p,panels,closePanel,user,sessions.get(id)?.keep);
+ if(result){if(liveTracks.get(id)===last)liveTracks.delete(id);void persist(id,{current:null,queue:[],position:0,paused:false})}
+ return result;}finally{if(last)last.stopping=false}
+}
 const loaded=install(client,async (msg,command,query) => {
   try {
     const musicCommands = [...controls,
@@ -289,6 +360,7 @@ const loaded=install(client,async (msg,command,query) => {
       const cfg=audioSettings.get(msg.guildId)??{};
       const text=configure(cfg,command,query.toLowerCase());
       audioSettings.set(msg.guildId,cfg);
+      void persist(msg.guildId);
       return await reply(text);
     }
     if(command==='247'){
@@ -299,6 +371,7 @@ const loaded=install(client,async (msg,command,query) => {
         if(msg.author.id!==MUSIC_ADMIN_ID) return await reply('🔒 Chỉ Music Admin có thể bật/tắt 24/7.');
         state.keep=mode ? mode==='on' : !state.keep;
         state.empty=state.idle=null;
+        void persist(msg.guildId);
       }
       return await reply(state.keep?'♾️ 24/7 bật · Không tự rời phòng.':'🌙 24/7 tắt · Rời khi trống 3 phút hoặc hết nhạc 5 phút.');
     }
@@ -316,22 +389,8 @@ const loaded=install(client,async (msg,command,query) => {
 
     const getOrCreatePlayer = async () => {
       if (!player) {
-        player = await manager.create(msg.guildId, {
-          volume: 100,
-          ...options(audioSettings.get(msg.guildId)),
-          antiStuck: {
-            enabled: true,
-            maxRetries: 3,
-            retryDelayMs: 1000,
-            reusePreloadFirst: true,
-            reduceQualityOnRetry: true,
-          },
-          leaveOnEmpty: false,
-          leaveOnEnd: false,
-          extractorTimeout: 60000,
-          lowPerformance: false,
-
-        });
+        player = await manager.create(msg.guildId,sessionOptions(msg.guildId));
+        await preferences(player,music.rows.get(msg.guildId));
       }
       player.textChannel = msg.channel;
       player.textChannelId = msg.channel.id;
@@ -347,6 +406,7 @@ const loaded=install(client,async (msg,command,query) => {
           watch(activePlayer, await activePlayer.connect(voiceChannel, { selfDeaf: true }),()=>manager.get(msg.guildId));
         }
         session(msg.guildId);
+        void persist(msg.guildId,{voice:voiceChannel.id});
         return await reply(`📌 Đã vào **${voiceChannel.name}**`);
       } catch (error) {
         return await reply("❌ Không thể vào voice.");
@@ -358,6 +418,8 @@ const loaded=install(client,async (msg,command,query) => {
       if (!player) return await reply("❌ Bot chưa ở trong phòng voice.");
 
       closePanel(msg.guildId);
+      liveTracks.delete(msg.guildId);
+      void persist(msg.guildId,{keep:false,voice:null,current:null,queue:[],paused:false,position:0});
       sessions.delete(msg.guildId);
       await manager.destroy(msg.guildId);
       return await reply("👋 Bot đã rời phòng voice.");
@@ -498,7 +560,7 @@ const loaded=install(client,async (msg,command,query) => {
       const check = checkRequesterPermission();
       if (!check.allowed) return await reply(check.reason);
 
-      const stopped=await stopPlayback(player,panels,closePanel,msg.author.id,sessions.get(msg.guildId)?.keep);
+      const stopped=await stopMusic(player,msg.author.id);
       if(!stopped)return await reply("❌ Không thể dừng nhạc.");
       if(stopped==='summary'){if(msg.removeResponse)await msg.removeResponse().catch(()=>{});return;}
       return await reply("⏹️ Đã dừng nhạc.");
@@ -540,6 +602,8 @@ const loaded=install(client,async (msg,command,query) => {
 
   } catch (error) {
     console.error("🔥 ERROR:", error);
+  } finally {
+    if(!closing && /^(?:b\.)?(?:volume|vol|filter|clarity|loop|autoplay|pause|resume|remove|clear|shuffle|play|p|sc|scplay|playnext|pn)$/.test(command) && manager.get(msg.guildId))void persist(msg.guildId);
   }
 },settingsPool);
 
@@ -547,7 +611,7 @@ const loaded=install(client,async (msg,command,query) => {
    LOGIN & WEB SERVER FOR RENDER
 ========================================================= */
 
-await loaded;
+await Promise.all([loaded,musicReady]);
 client.login(TOKEN);
 
 const port = process.env.PORT || 3000;
@@ -563,6 +627,7 @@ async function shutdown(){
   setTimeout(()=>process.exit(1),10000).unref();
   for(const id of panels.keys())closePanel(id);
   clearInterval(monitor);
+  clearInterval(checkpoint);
   clearInterval(audioMonitor);
   loop.disable();
   server.close();

@@ -13,7 +13,7 @@ export function configure(cfg,cmd,arg){
     if(!['on','off'].includes(arg))return `❌ B.${cmd} on | off`;
     cfg[cmd==='normalize'?'normalize':'preload']=arg==='on';
   }
-  return '✅ Đã lưu trong RAM. Áp dụng khi tạo trình phát mới.';
+  return '✅ Đã cập nhật. Áp dụng khi tạo trình phát mới.';
 }
 export async function filter(p,name){
   if(!presets.has(name))return '❌ B.filter clarity | bass | lofi | nightcore | vaporwave | original';
