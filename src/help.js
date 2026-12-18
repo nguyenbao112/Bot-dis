@@ -28,7 +28,11 @@ export function guide(owner,index=0){
  else {
    if(index===7)embed.setDescription('Ba cài đặt âm thanh cuối áp dụng khi tạo trình phát mới. Dùng `off` để tắt.');
    else if([2,3,5].includes(index))embed.setDescription('Quyền điều khiển: người yêu cầu bài hoặc Music Admin.');
-   for(const [cmd,example,description] of items)embed.addFields({name:`/${cmd}`,value:description+(example?`\n\`B.${example}\``:'')});
+   const blocks=items.map(([cmd,example,description])=>{
+     const slash='`/'+cmd+'`';
+     return (example ? slash+'  ·  `B.'+example+'`' : slash)+'\n'+description;
+   });
+   embed.setDescription([embed.data.description,...blocks].filter(Boolean).join('\n\n'));
  }
  embed.setFooter({text:'Chọn mục bên dưới để đổi trang'});
  const menu=new StringSelectMenuBuilder().setCustomId(`luna_help:${owner}`).setPlaceholder('Chọn mục hướng dẫn').addOptions(pages.map(([,label],n)=>({emoji:icon(helpKeys[n]),label,value:String(n),default:n===index})));
