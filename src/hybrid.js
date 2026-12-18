@@ -1,3 +1,4 @@
+import {loadSettings,saveSetting} from './settings.js';
 import {ChannelType,Events,MessageFlags} from 'discord.js';
 import {readFileSync,writeFileSync,renameSync} from 'node:fs';
 import {MUSIC_ADMIN_ID} from './core.js';
@@ -43,10 +44,20 @@ export async function syncSlash(api){
   }
   return [...(await api.fetch()).values()].filter(ours).length;
 }
-export function install(client,run){
+export function install(client,run,pool=null){
   const file=process.env.MUSIC_SETTINGS_PATH||'.music-settings.json';
   let store={};
   try{store=JSON.parse(readFileSync(file,'utf8'))}catch(e){if(e.code!=='ENOENT')throw e}
+  let ready=!pool;
+  async function restore(){
+    try{
+      const saved=await loadSettings(pool);
+      store={...store,...saved}; ready=true;
+      console.log('[DB] PostgreSQL ready:',Object.keys(saved).length,'servers');
+    }catch(e){console.warn('[DB] restore failed; retry in 30s',e.code);setTimeout(restore,30000).unref();}
+  }
+  const initial=pool?restore():Promise.resolve();
+  if(!pool)console.warn('[DB] DATABASE_URL missing: local settings only');
   const config=id=>store[id]??{prefix:true,slash:true,requests:false};
   const syncing=new Set();
   client.on(Events.MessageCreate,async m=>{
@@ -85,16 +96,21 @@ export function install(client,run){
         }else for(const x of i.options.data)if(['slash','requests','prefix'].includes(x.name))cfg[x.name]=x.value==='on';
         if(!cfg.slash&&!cfg.prefix)return await i.editReply('Hãy giữ ít nhất một cách điều khiển: / hoặc B.');
         if(cfg.requests&&!cfg.channel)return await i.editReply('Chọn kênh bằng /setup trước.');
+        if(!ready)return await i.editReply('⚠️ PostgreSQL chưa sẵn sàng. Thử lại sau 30 giây.');
         if(i.options.data.length){
           const next={...store,[i.guildId]:cfg};
-          writeFileSync(file+'.tmp',JSON.stringify(next),{mode:0o600});renameSync(file+'.tmp',file);store=next;
+          if(pool){
+            try{await saveSetting(pool,i.guildId,cfg)}catch(e){console.warn('[DB] save failed',e.code);return await i.editReply('❌ Chưa lưu được vào PostgreSQL. Thử lại sau.');}
+            store[i.guildId]=cfg;
+          }else{writeFileSync(file+'.tmp',JSON.stringify(next),{mode:0o600});renameSync(file+'.tmp',file);store=next;}
         }
         const state=x=>x?'Bật':'Tắt';
-        return await i.editReply(`🎧 **Cách nhận lệnh**\n/ · ${state(cfg.slash)}\nB. · ${state(cfg.prefix)}\nTên bài và link · ${state(cfg.requests)} ${cfg.channel?`<#${cfg.channel}>`:''}`);
+        return await i.editReply(`🎧 **Cách nhận lệnh**\n/ · ${state(cfg.slash)}\nB. · ${state(cfg.prefix)}\nTên bài và link · ${state(cfg.requests)} ${cfg.channel?`<#${cfg.channel}>`:''}\nLưu trữ: ${pool?(i.options.data.length?'Đã lưu PostgreSQL':'PostgreSQL'):'Tệp tạm (có thể mất khi deploy)'}`);
       }
       const msg={guildId:i.guildId,guild:i.guild,id:i.id,author:i.user,member:i.member,channel:i.channel,createdTimestamp:i.createdTimestamp,removeResponse:async()=>{await i.deleteReply();msg.removed=true},reply:data=>i.editReply(data)};
       await run(msg,c==='soundcloud'?'scplay':c,String(i.options.data[0]?.value??(['247','autoplay'].includes(c)?'status':'')));
       if(!i.replied&&!msg.removed)await i.editReply('Không thể xử lý lệnh lúc này.');
     }catch(e){console.warn('Slash:',e.message);if(i.deferred&&!i.replied)await i.editReply('Không thể xử lý lệnh.').catch(()=>{});}
   });
+  return initial;
 }

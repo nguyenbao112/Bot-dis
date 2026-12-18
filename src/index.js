@@ -1,3 +1,4 @@
+import {database} from './settings.js';
 import {stopPlayback} from "./stop.js";
 import {guide,installGuide} from "./help.js";
 import {syncIcons} from "./icons.js";
@@ -243,7 +244,8 @@ manager.on("playerError", (player, error, track) => {
 ========================================================= */
 
 installGuide(client);
-install(client,async (msg,command,query) => {
+const settingsPool=await database(process.env.DATABASE_URL);
+const loaded=install(client,async (msg,command,query) => {
   try {
     const musicCommands = [...controls,
       "normalize", "crossfade", "gapless", "playnext", "pn", "help", "h", "play", "p", "scplay", "sc", "pause", "resume",
@@ -537,12 +539,13 @@ install(client,async (msg,command,query) => {
   } catch (error) {
     console.error("🔥 ERROR:", error);
   }
-});
+},settingsPool);
 
 /* =========================================================
    LOGIN & WEB SERVER FOR RENDER
 ========================================================= */
 
+await loaded;
 client.login(TOKEN);
 
 const port = process.env.PORT || 3000;
@@ -560,6 +563,6 @@ async function shutdown(){
   clearInterval(monitor);
   loop.disable();
   server.close();
-  try { await manager.destroy(); } finally { await client.destroy(); }
+  try { await manager.destroy(); } finally { await client.destroy(); await settingsPool?.end(); }
 }
 for(const signal of ['SIGTERM','SIGINT']) process.once(signal,shutdown);
