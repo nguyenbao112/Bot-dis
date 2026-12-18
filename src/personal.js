@@ -18,6 +18,7 @@ export function personal(pool){
   if(op==='enable')await pool.query('INSERT INTO luna_recent(owner) VALUES($1) ON CONFLICT DO NOTHING',[id]);
   if(op==='erase')await pool.query('DELETE FROM luna_recent WHERE owner=$1',[id]);
   const {rows}=await pool.query('SELECT songs FROM luna_recent WHERE owner=$1',[id]);
+  if(op==='profile')return rows[0]?.songs??[];
   if(!rows.length)return {recent:'off',text:'**Lịch sử riêng đang tắt**\nKhi bật, Luna lưu tối đa 100 lượt bắt đầu phát mang tên bạn trên các máy chủ. Không theo dõi người nghe trong phòng. Bạn có thể tắt và xóa bất cứ lúc nào.'};
   if(op==='forget')return {recent:'confirm',text:'Tắt và xóa toàn bộ lịch sử riêng? Không thể hoàn tác. Playlist và bài yêu thích vẫn được giữ.'};
   return summary(rows[0].songs);

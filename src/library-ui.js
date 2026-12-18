@@ -4,6 +4,9 @@ const menu=(cmd,placeholder,options)=>row({type:3,custom_id:'lib:'+cmd,placehold
 export function libraryView(r){
  const components=[];
  const nav=[button('list','Thư viện'),button('show tim','💜 Yêu thích'),button('save','Lưu bài đang phát',1)];
+ if(r.shelves)components.push(row(button('profile','Thẻ nhạc của tôi',1)));
+ if(r.code)components.push(row(button('listen '+r.code,'Phát ngay',1),button('copy '+r.code,'Lưu bản sao',3)));
+ if(r.name&&r.songs?.length)components.push(row(button('share '+r.name,'Tạo mã chia sẻ'),button('revoke '+r.name,'Thu hồi mã')));
  if(r.shelves?.length)components.push(menu('show','Chọn playlist',r.shelves.slice(0,25).map(x=>({label:`${x.shelf} · ${x.n} bài`,value:x.shelf}))));
  if(r.songs?.length){
   components.push(row(button('all '+r.name,'Phát tất cả',1),button('mix '+r.name,'Phát ngẫu nhiên')));

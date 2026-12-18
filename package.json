@@ -10,6 +10,7 @@
   },
   "dependencies": {
     "@discordjs/voice": "0.19.2",
+    "@resvg/resvg-js": "^2.6.2",
     "@ziplayer/infinity": "0.0.3",
     "@ziplayer/plugin": "1.0.5",
     "discord.js": "^14.14.1",

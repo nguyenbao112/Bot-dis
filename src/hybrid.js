@@ -9,7 +9,7 @@ const choices=(values)=>values.map(value=>({name:({on:'Bật',off:'Tắt',status
 const opt=(name,description,values,required=true)=>({type:3,name,description,required,...(values?{choices:choices(values)}:{})});
 function options(c){
   if(c==='search')return [{...opt('bai_hat','Nhập tên bài hoặc ca sĩ'),autocomplete:true,maxLength:150}];
-  if(c==='library')return [opt('lenh','list | show [tên] [trang] | save [tên] | play mã | remove mã',null,false)];
+  if(c==='library')return [opt('lenh','list | profile | save tên | show tên | share tên | open mã | revoke tên',null,false)];
   if(['play','soundcloud','playnext'].includes(c))return [{...opt('bai_hat','Tên bài hoặc đường dẫn'),maxLength:1500}];
   if(c==='seek')return [opt('moc','Số giây hoặc phút:giây')];
   if(['volume','remove'].includes(c))return [{type:4,name:c==='volume'?'muc':'vi_tri',description:c==='volume'?'0 đến 200':'Số thứ tự từ 1',required:true,minValue:c==='volume'?0:1,...(c==='volume'?{maxValue:200}:{})}];
@@ -96,7 +96,7 @@ export function install(client,run,pool=null){
     try{
       const cfg={...config(i.guildId)};
       if(!pick&&!admin&&!cfg.slash)return await i.reply({content:'Lệnh / đang tắt. Dùng B.help.',flags:MessageFlags.Ephemeral});
-      if(lib&&!/^(play|all|mix) /.test(action))await i.deferUpdate();
+      if(lib&&! /^(play|all|mix|listen|profile|share|revoke|copy)\b/.test(action))await i.deferUpdate();
       else await i.deferReply(admin||['help','ping','library'].includes(c)?{flags:MessageFlags.Ephemeral}:{});
       if(admin){
         if(i.user.id!==MUSIC_ADMIN_ID)return await i.editReply(lunaText('🔒 Chỉ Music Admin có thể cấu hình.'));

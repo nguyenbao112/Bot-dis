@@ -444,7 +444,7 @@ const loaded=install(client,async (msg,command,query) => {
       inspect(id,session(id));
       return reply(`Smart Pause ${mode==='on'?'bật':'tắt'} · Chỉ áp dụng với 24/7${saved?'':' · Chỉ lưu tạm'}`);
     }
-    const type=command==='search'?'search':['play','p','sc','scplay','pn','playnext'].includes(command)||(command==='library'&&/^(play|all|mix)\b/i.test(query.trim()))?'play':null;
+    const type=command==='search'?'search':['play','p','sc','scplay','pn','playnext'].includes(command)||(command==='library'&&/^(play|all|mix|listen)\b/i.test(query.trim()))?'play':null;
     if(type&&msg.author.id!==MUSIC_ADMIN_ID){
       const seconds=waitFor(msg.guildId,msg.author.id,type);
       if(seconds)return reply(`Chờ ${seconds} giây rồi thử lại nhé.`);
@@ -452,6 +452,20 @@ const loaded=install(client,async (msg,command,query) => {
     let batch;
     if(command==='library'){
       const op=query.trim().toLowerCase();
+      if(/^(share|revoke|open|listen|copy)\b/.test(op)&&!msg.privateLibrary)return reply('Dùng `/library` để giữ mã riêng tư.');
+      if(op==='profile'){
+        if(waitFor(msg.guildId,msg.author.id,'search'))return reply('Chờ 5 giây rồi thử lại.');
+        try{
+          const {stats}=await shelf(msg.author.id,'profile');if(!stats)throw Error();
+          const songs=await historyStore.view(msg.author.id,'profile');
+          const {card}=await import('./card.js');
+          let avatar;
+          try{const r=await fetch(msg.author.displayAvatarURL({extension:'png',size:256,forceStatic:true}),{signal:AbortSignal.timeout(4000)});if(r.ok)avatar=Buffer.from(await r.arrayBuffer())}catch{}
+          const payload={files:[{name:'Luna.png',attachment:card(msg.author.displayName||msg.author.username,avatar,songs,stats)}]};
+          if(msg.privateLibrary)return await msg.reply(payload);
+          await msg.author.send(payload);return reply('Đã gửi thẻ qua tin riêng.');
+        }catch{return reply('Chưa tạo được thẻ. Thử lại bằng `/library` sau nhé.')}
+      }
       const recent=op==='recent'||(msg.fromLibraryButton&&['enable','forget','erase'].includes(op));
       const result=recent?await historyStore.view(msg.author.id,op).catch(()=>({text:'⚠️ Không truy cập được lịch sử riêng.'})):await shelf(msg.author.id,query,manager.get(msg.guildId)?.currentTrack);
       batch=result.batch;

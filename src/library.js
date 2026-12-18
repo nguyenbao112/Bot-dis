@@ -1,3 +1,4 @@
+import {share} from './share.js';
 export function library(pool){
  let ready;
  return async(user,input='',track)=>{
@@ -8,6 +9,11 @@ export function library(pool){
    ready??=pool.query(`CREATE TABLE IF NOT EXISTS luna_library(id BIGSERIAL PRIMARY KEY, owner TEXT NOT NULL, shelf TEXT NOT NULL, url TEXT NOT NULL,title TEXT NOT NULL, UNIQUE(owner,shelf,url))`).catch(e=>{ready=null;throw e});
    await ready;
    const run=async(sql,...args)=>(await pool.query(sql,[user,...args])).rows;
+   if(op==='profile'){
+    const [stats]=await run(`SELECT count(*) FILTER(WHERE shelf='tim') AS favs,count(DISTINCT shelf) FILTER(WHERE shelf<>'tim') AS lists FROM luna_library WHERE owner=$1`);
+    return {stats};
+   }
+   if(['share','revoke','open','copy','listen'].includes(op)&&!rest.length)return await share(pool,user,op,arg);
    if(op==='list'){
     const rows=await run('SELECT shelf,count(*) AS n FROM luna_library WHERE owner=$1 GROUP BY shelf ORDER BY shelf LIMIT 30');
     return {shelves:rows,text:help+'\n'+(rows.map(r=>`• ${r.shelf} (${r.n})`).join('\n')||'Chưa có bài. Nhấn 💜 trên bảng phát nhạc.')};
