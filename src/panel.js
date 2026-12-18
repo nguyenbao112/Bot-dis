@@ -38,7 +38,7 @@ export function panel(p,t,user,keep){
   return {embeds:[e],components:[
     row([['prev','prev',2,!p.previousTracks.length],['back','back',2,noSeek],['toggle',p.isPaused?'play':'pause',1],['forward','forward',2,noSeek||time+10000>=t.duration],['skip']]),
     row([['down','down',2,p.volume<=0],['up','up',2,p.volume>=200],['shuffle','shuffle',2,q.length<2],['loop',loop==='track'?'one':'loop',loop==='off'?2:3],['stop','stop',4]]),
-    row([['queue','queue',2,false,`Hàng đợi · ${q.length}`],['autoplay','autoplay',p.autoPlay()?3:2,false,'Tự phát'],['info','eq',2,false,'Menu']]),
+    row([['queue','queue',2,false,`Hàng đợi · ${q.length}`],['autoplay','autoplay',p.autoPlay()?3:2,false,'Tự phát'],['info','eq',2,false,'Menu'],['heart']]),
     new ActionRowBuilder().addComponents(menu)]};
 }
 export async function action(p,i,stop){

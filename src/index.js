@@ -1,3 +1,4 @@
+import {library} from './library.js';
 import {guardian} from './guardian.js';
 import {boards} from './board.js';
 import {guardYouTube,extractMs,interval} from './stability.js';
@@ -267,6 +268,11 @@ manager.on('trackStart',async(p,t)=>{
     collector.on('collect',async i=>{
       if(!acceptEvent(i.id))return;
       try{
+        if(i.customId==='heart'){
+          const song=valid()?p.currentTrack:null;
+          await i.deferReply({flags:64});
+          return await i.editReply((await shelf(i.user.id,'save',song)).text);
+        }
         await i.deferUpdate();
         if(i.customId==='toggle' && i.guild.members.me?.voice.serverMute)return await i.followUp({content:'🔇 Hãy mở mic bot trên server trước.',ephemeral:true});
         const text=await enqueue(id,()=>valid()?action(p,i,()=>stopMusic(p,i.user.id)):'Bảng đã hết hiệu lực.');
@@ -305,6 +311,7 @@ manager.on("playerError", (player, error, track) => {
 
 installGuide(client);
 const settingsPool=await database(process.env.DATABASE_URL);
+const shelf=library(settingsPool);
 const music=memory(settingsPool);
 const board=boards(client,music);
 const liveTracks=new Map(), restoring=new Set();
@@ -373,7 +380,7 @@ async function stopMusic(p,user){
 }
 const loaded=install(client,async (msg,command,query) => {
   try {
-    const musicCommands = [...controls,'panel',
+    const musicCommands = [...controls,'library','panel',
       "normalize", "crossfade", "gapless", "playnext", "pn", "help", "h", "play", "p", "scplay", "sc", "pause", "resume",
       "skip", "s", "stop", "volume", "vol", "filter", "clarity",
       "queue", "q", "nowplaying", "np", "join", "leave", "247", "ping"
@@ -386,6 +393,16 @@ const loaded=install(client,async (msg,command,query) => {
       return expire(sent,command,typeof value==='string'?value:'',msg.removeResponse);
     };
     if (closing || !acceptEvent(msg.id)) return;
+    if(command==='library'){
+      const result=await shelf(msg.author.id,query,manager.get(msg.guildId)?.currentTrack);
+      if(!result.url){
+        if(msg.privateLibrary)return await reply(result.text);
+        try{await msg.author.send({content:result.text,allowedMentions:{parse:[]}})}
+        catch{return await reply('Không gửi được tin riêng. Dùng /library nhé.')}
+        return await reply('💜 Đã gửi thư viện qua tin riêng.');
+      }
+      command='play';query=result.url;
+    }
     if(command==='panel'){
       if(msg.author.id!==MUSIC_ADMIN_ID)return await reply(denied);
       if(panels.has(msg.guildId)||manager.get(msg.guildId)?.currentTrack)return await reply('❌ Hãy dừng nhạc trước khi đổi bảng.');

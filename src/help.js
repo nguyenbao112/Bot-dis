@@ -10,7 +10,7 @@ const pages=[
  ['⏯️','Điều khiển phát nhạc',[
  ['pause','pause','Tạm dừng, giữ nguyên vị trí.'],['resume','resume','Nghe tiếp từ chỗ đã dừng.'],['skip','s','Bỏ qua bài hiện tại.'],['previous','prev','Quay lại bài vừa nghe.'],['stop','stop','Dừng phát và xóa hàng đợi.']]],
  ['⏱️','Tua và lặp bài',[
- ['seek','seek 1:30','Tua đến phút 1 giây 30. Không dùng cho livestream.'],['replay','replay','Phát lại bài này từ đầu một lần.'],['loop','loop track','Lặp bài (track), cả danh sách (queue) hoặc tắt (off).'],['autoplay','autoplay on','Tìm bài liên quan khi hết hàng đợi. Dùng off để tắt.']]],
+ ['library','library','Thư viện riêng: save chill, show chill, play 12, remove 12.'],['seek','seek 1:30','Tua đến phút 1 giây 30. Không dùng cho livestream.'],['replay','replay','Phát lại bài này từ đầu một lần.'],['loop','loop track','Lặp bài (track), cả danh sách (queue) hoặc tắt (off).'],['autoplay','autoplay on','Tìm bài liên quan khi hết hàng đợi. Dùng off để tắt.']]],
  ['📋','Quản lý hàng đợi',[
  ['queue','q','Xem tối đa 10 bài sắp phát.'],['remove','remove 3','Xóa bài số 3 trong hàng đợi.'],['shuffle','shuffle','Trộn thứ tự các bài đang chờ.'],['history','history','Xem tối đa 10 bài đã nghe trong phiên.'],['clear','clear','Xóa mọi bài chờ, giữ bài đang phát. Chỉ Admin.']]],
  ['🎛️','Âm lượng và hiệu ứng',[
