@@ -1,3 +1,4 @@
+import {paceEncoder} from './opus-batch.js';
 import {connectSaved,errorTag,handoff,savedRoom} from './handoff.js';
 import {resumeSource,restoreTrack} from './restore.js';
 import {cancelSegment} from './segment.js';
@@ -270,6 +271,7 @@ function closePanel(id){
   state.message?.delete().catch(()=>state.message.edit({embeds:[card('⏹️ Đã kết thúc')],components:[]}).catch(()=>{}));
 }
 manager.on('trackStart',async(p,t)=>{
+  paceEncoder(p.currentResource);
   if(!restoring.has(p.guildId))void historyStore.record(t).catch(e=>console.warn('[Recent]',e.code));
   const id=p.guildId, channel=p.textChannel||client.channels.cache.get(p.textChannelId);
   closePanel(id);

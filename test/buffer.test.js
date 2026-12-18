@@ -1,3 +1,4 @@
 import {ahead,sampleFrames} from '../src/buffer.js';import test from 'node:test';import assert from 'node:assert/strict';import {PassThrough} from 'node:stream';
 test('buffer preserves HLS bytes and metadata',async()=>{const s=new PassThrough();assert.equal(ahead(s),s);s.metadata={segmentIndex:3};const o=ahead(s);assert.equal(o.metadata,s.metadata);s.end('music');let data='';for await(const b of o)data+=b;assert.equal(data,'music')});
 test('separate brief dropouts counted even between log samples',()=>{const packets=[null,null,1,null,1];const r={read:()=>packets.shift()};sampleFrames(r);for(let i=0;i<5;i++)r.read();const c=sampleFrames(r);assert.equal(c.bursts,2);assert.equal(c.miss,3);assert.equal(sampleFrames(r).miss,0)});
+test('20 ms payload bitrate averages only current sample',()=>{const r={read:()=>Buffer.alloc(240)};sampleFrames(r);r.read();r.read();assert.equal(sampleFrames(r).kbps,96);assert.equal(sampleFrames(r).kbps,undefined)});
