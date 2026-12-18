@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {guide} from '../src/help.js';
 import {commands} from '../src/hybrid.js';
-test('help frames all 32 slash commands and prefix examples',()=>{
+test('help frames all 33 slash commands and prefix examples',()=>{
  const names=[];
  for(let n=1;n<9;n++){
    const {description}=guide('123',n).embeds[0].toJSON();

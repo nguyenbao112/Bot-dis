@@ -1,3 +1,4 @@
+import {findSongs} from './search.js';
 import {personal} from './personal.js';
 import {libraryView} from './library-ui.js';
 import {library} from './library.js';
@@ -91,6 +92,7 @@ const client = new Client({
    PLAYER MANAGER
 ========================================================= */
 
+let lookup;
 const manager = new PlayerManager({
   plugins: [
     guardYouTube(new YouTubePlugin()),
@@ -386,7 +388,7 @@ async function stopMusic(p,user){
 }
 const loaded=install(client,async (msg,command,query) => {
   try {
-    const musicCommands = [...controls,'library','panel',
+    const musicCommands = [...controls,'search','library','panel',
       "normalize", "crossfade", "gapless", "playnext", "pn", "help", "h", "play", "p", "scplay", "sc", "pause", "resume",
       "skip", "s", "stop", "volume", "vol", "filter", "clarity",
       "queue", "q", "nowplaying", "np", "join", "leave", "247", "ping"
@@ -486,6 +488,13 @@ const loaded=install(client,async (msg,command,query) => {
       return player;
     };
 
+    if(command==='search'){
+      if(!voiceChannel)return reply('Vào phòng thoại trước khi chọn bài nhé.');
+      const q=query.trim();
+      if(!q||q.length>150||/^\w+:/.test(q))return reply('Gõ `B.search Lạc trôi` để chọn bài. Với link, dùng `/play`.');
+      lookup??=manager.create('100000000000000001').catch(e=>{lookup=null;throw e});
+      return await reply(await findSongs(await lookup,msg,q));
+    }
     /* JOIN */
     if (command === "join") {
       if (!voiceChannel) return await reply("❌ Bạn phải vào phòng voice trước.");

@@ -1,12 +1,14 @@
+import {choose,suggest} from './search.js';
 import {lunaText} from "./icons.js";
 import {loadSettings,saveSetting} from './settings.js';
 import {ChannelType,Events,MessageFlags} from 'discord.js';
 import {readFileSync,writeFileSync,renameSync} from 'node:fs';
 import {MUSIC_ADMIN_ID} from './core.js';
-const names={library:'Thư viện nhạc cá nhân',play:'Phát nhạc theo tên hoặc URL',soundcloud:'Tìm trên SoundCloud',playnext:'Ưu tiên bài tiếp theo',pause:'Tạm dừng',resume:'Tiếp tục phát',skip:'Bỏ qua bài',stop:'Dừng nhạc',previous:'Quay lại bài trước',replay:'Phát lại từ đầu',seek:'Tua đến một vị trí',nowplaying:'Xem bài hiện tại',queue:'Xem hàng đợi',shuffle:'Trộn hàng đợi',remove:'Xóa một bài chờ',clear:'Xóa hàng đợi',history:'Lịch sử nghe',loop:'Chọn chế độ lặp',autoplay:'Tự phát bài liên quan',volume:'Điều chỉnh âm lượng',filter:'Chọn hiệu ứng',clarity:'Bật Clarity',normalize:'Cân bằng âm lượng',crossfade:'Chuyển tiếp giữa các bài',gapless:'Tải trước bài kế tiếp',join:'Vào phòng thoại',leave:'Rời phòng thoại','247':'Chế độ thường trực',ping:'Độ trễ và tài nguyên',help:'Hướng dẫn nghe nhạc',setup:'Chọn kênh nhận tên bài hoặc link',settings:'Xem hoặc đổi cách nhận lệnh'};
+const names={search:'Tìm và chọn đúng phiên bản bài hát',library:'Thư viện nhạc cá nhân',play:'Phát nhạc theo tên hoặc URL',soundcloud:'Tìm trên SoundCloud',playnext:'Ưu tiên bài tiếp theo',pause:'Tạm dừng',resume:'Tiếp tục phát',skip:'Bỏ qua bài',stop:'Dừng nhạc',previous:'Quay lại bài trước',replay:'Phát lại từ đầu',seek:'Tua đến một vị trí',nowplaying:'Xem bài hiện tại',queue:'Xem hàng đợi',shuffle:'Trộn hàng đợi',remove:'Xóa một bài chờ',clear:'Xóa hàng đợi',history:'Lịch sử nghe',loop:'Chọn chế độ lặp',autoplay:'Tự phát bài liên quan',volume:'Điều chỉnh âm lượng',filter:'Chọn hiệu ứng',clarity:'Bật Clarity',normalize:'Cân bằng âm lượng',crossfade:'Chuyển tiếp giữa các bài',gapless:'Tải trước bài kế tiếp',join:'Vào phòng thoại',leave:'Rời phòng thoại','247':'Chế độ thường trực',ping:'Độ trễ và tài nguyên',help:'Hướng dẫn nghe nhạc',setup:'Chọn kênh nhận tên bài hoặc link',settings:'Xem hoặc đổi cách nhận lệnh'};
 const choices=(values)=>values.map(value=>({name:({on:'Bật',off:'Tắt',status:'Xem trạng thái',track:'Một bài',queue:'Hàng đợi',original:'Nguyên bản'})[value]||value,value}));
 const opt=(name,description,values,required=true)=>({type:3,name,description,required,...(values?{choices:choices(values)}:{})});
 function options(c){
+  if(c==='search')return [{...opt('bai_hat','Nhập tên bài hoặc ca sĩ'),autocomplete:true,maxLength:150}];
   if(c==='library')return [opt('lenh','list | show [tên] [trang] | save [tên] | play mã | remove mã',null,false)];
   if(['play','soundcloud','playnext'].includes(c))return [{...opt('bai_hat','Tên bài hoặc đường dẫn'),maxLength:1500}];
   if(c==='seek')return [opt('moc','Số giây hoặc phút:giây')];
@@ -83,13 +85,17 @@ export function install(client,run,pool=null){
     }catch(e){console.error('Slash sync failed:',e.code,e.message)}
   });
   client.on(Events.InteractionCreate,async i=>{
+    if(i.isAutocomplete?.()&&i.commandName==='search')return i.respond(config(i.guildId).slash?suggest(i.guildId,i.user.id,i.options.getFocused()):[]).catch(()=>{});
+    const pick=i.customId?.startsWith('find:')&&i.inCachedGuild()?choose(i):null;
+    if(pick?.error)return i.reply({content:pick.error,flags:MessageFlags.Ephemeral}).catch(()=>{});
+    if(pick?.view)return i.update(pick.view).catch(()=>{});
     const lib=i.customId?.startsWith('lib:') && i.inCachedGuild();
     const action=lib?[i.customId.slice(4),...(i.values||[])].join(' '):null;
-    if(!lib && (!i.isChatInputCommand()||!i.inCachedGuild()||!Object.hasOwn(names,i.commandName)))return;
-    const c=lib?'library':i.commandName, admin=['setup','settings'].includes(c);
+    if(!pick&&!lib && (!i.isChatInputCommand()||!i.inCachedGuild()||!Object.hasOwn(names,i.commandName)))return;
+    const c=pick?'play':lib?'library':i.commandName, admin=['setup','settings'].includes(c);
     try{
       const cfg={...config(i.guildId)};
-      if(!admin&&!cfg.slash)return await i.reply({content:'Lệnh / đang tắt. Dùng B.help.',flags:MessageFlags.Ephemeral});
+      if(!pick&&!admin&&!cfg.slash)return await i.reply({content:'Lệnh / đang tắt. Dùng B.help.',flags:MessageFlags.Ephemeral});
       if(lib&&!/^(play|all|mix) /.test(action))await i.deferUpdate();
       else await i.deferReply(admin||['help','ping','library'].includes(c)?{flags:MessageFlags.Ephemeral}:{});
       if(admin){
@@ -113,7 +119,7 @@ export function install(client,run,pool=null){
         return await i.editReply(lunaText(`🎧 **Cách nhận lệnh**\n/ · ${state(cfg.slash)}\nB. · ${state(cfg.prefix)}\nTên bài và link · ${state(cfg.requests)} ${cfg.channel?`<#${cfg.channel}>`:''}\nLưu trữ: ${pool?(i.options.data.length?'Đã lưu PostgreSQL':'PostgreSQL'):'Tệp tạm (có thể mất khi deploy)'}`));
       }
       const msg={fromLibraryButton:!!lib,privateLibrary:true,guildId:i.guildId,guild:i.guild,id:i.id,author:i.user,member:i.member,channel:i.channel,createdTimestamp:i.createdTimestamp,removeResponse:async()=>{await i.deleteReply();msg.removed=true},reply:data=>i.editReply(data)};
-      await run(msg,c==='soundcloud'?'scplay':c,action??String(i.options.data[0]?.value??(['247','autoplay'].includes(c)?'status':'')));
+      await run(msg,c==='soundcloud'?'scplay':c,pick?.url??action??String(i.options.data[0]?.value??(['247','autoplay'].includes(c)?'status':'')));
       if(!i.replied&&!msg.removed)await i.editReply(lunaText('Không thể xử lý lệnh lúc này.'));
     }catch(e){console.warn('Slash:',e.message);if(i.deferred&&!i.replied)await i.editReply('Không thể xử lý lệnh.').catch(()=>{});}
   });
