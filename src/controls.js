@@ -1,5 +1,6 @@
+import {segment,cancelSegment} from './segment.js';
 import {canControl,MUSIC_ADMIN_ID} from './core.js';
-export const controls=['autoplay','loop','shuffle','previous','prev','seek','replay','remove','clear','history'];
+export const controls=['abrepeat','autoplay','loop','shuffle','previous','prev','seek','replay','remove','clear','history'];
 export function parseTime(text){
   if(!/^\d{1,6}(:[0-5]\d){0,2}$/.test(text))return null;
   return text.split(':').reduce((s,v)=>s*60+Number(v),0)*1000;
@@ -15,6 +16,7 @@ export async function control(p,cmd,arg,id,sameRoom){
   if(!admin && (cmd==='clear'||!canControl(p.currentTrack,id)))return '🔒 Bạn không có quyền thực hiện lệnh này.';
   const count=p.upcomingTracks.length;
   switch(cmd){
+    case 'abrepeat':return segment(p,arg,parseTime);
     case 'autoplay': {
       if(!['on','off','status',''].includes(arg))return '❌ B.autoplay on | off | status';
       if(arg==='on'||arg==='off')p.autoPlay(arg==='on');
@@ -36,6 +38,7 @@ export async function control(p,cmd,arg,id,sameRoom){
       const ms=cmd==='replay'?0:parseTime(arg);
       if(!p.currentTrack||p.currentTrack.isLive)return '❌ Không có bài có thể tua.';
       if(ms===null || (p.currentTrack.duration>0 && ms>=p.currentTrack.duration))return '❌ Mốc không hợp lệ. Ví dụ: `B.seek 1:30`.';
+      cancelSegment(p);
       return await p.seek(ms)?(ms?`⏩ Đã tua đến ${arg}.`:'⏮️ Phát lại từ đầu.'):'❌ Nguồn không hỗ trợ tua.';
     }
     case 'remove':

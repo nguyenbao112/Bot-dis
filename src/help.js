@@ -33,7 +33,7 @@ const hints=[
 const tips={
  1:'Để tránh gửi trùng, mỗi người chờ 3 giây giữa hai lượt yêu cầu nhạc, 5 giây giữa hai lượt tìm và 1 giây giữa hai lần bấm bảng phát.',
  2:'**Muốn nghe tiếp sau đó?** Chọn Tạm dừng. Dừng hẳn sẽ xóa cả hàng chờ.',
- 3:'**Nghe mãi một bài:** `B.loop track`\n**Lặp cả hàng chờ:** `B.loop queue`\n**Hết nhạc thì im:** `B.loop off` rồi `B.autoplay off`.',
+ 3:'**Lặp riêng điệp khúc:** `B.abrepeat 0:45 1:30` phát từ giây 45 và quay lại khi đến 1:30. Chọn đoạn ít nhất 5 giây. Không dùng cho livestream. Tua tay hoặc `B.abrepeat off` để tắt. Xem đoạn hiện tại: `B.abrepeat status`.\n\n**Nghe mãi một bài:** `B.loop track`\n**Lặp cả hàng chờ:** `B.loop queue`\n**Hết nhạc thì im:** `B.loop off` rồi `B.autoplay off`.',
  4:'Hàng chờ dùng chung trong phòng. Xóa ở đây không xóa bài đã lưu trong thư viện.',
  5:'Muốn nghe âm thanh gốc? Gõ `B.filter original`.',
  6:'**Phòng trống khi bật 24/7:** Sau 30 giây Luna tạm dừng và ở lại. Có người quay lại, Luna chỉ phát tiếp nếu đã tự dừng và không bị tắt mic. Xem `B.smartpause status`. Music Admin dùng `B.smartpause off` hoặc `B.smartpause on`.\n\n**Giữ bot trong phòng:** Music Admin dùng `B.247 on`. Tắt bằng `B.247 off`. Khi tắt, bot rời sau 3 phút phòng trống hoặc 5 phút hết nhạc.',

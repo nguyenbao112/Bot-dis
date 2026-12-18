@@ -1,3 +1,4 @@
+import {segmentLabel,cancelSegment} from './segment.js';
 import {icon,lunaText} from './icons.js';
 import {EmbedBuilder,ActionRowBuilder,ButtonBuilder,StringSelectMenuBuilder} from 'discord.js';
 import {filter,presets} from './audio.js';
@@ -23,7 +24,7 @@ export function panel(p,t,user,keep,view={}){
     .setDescription([
       String(t.author||t.metadata?.author||'').slice(0,80),
       t.isLive?'🔴 Trực tiếp':progress(p.getTime().current,t.duration),
-      '',
+      segmentLabel(p)||'',
       [lunaText(`🔊 ${p.volume}%`),lunaText(`🔁 ${modes[loop]||'Tắt'}`),lunaText(`📋 ${q.length} bài`)].join(' · '),
       [lunaText(`🎛️ ${labels[active]}`),`24/7 ${keep?'✓':'–'}`,lunaText(`📻 ${p.autoPlay()?'Bật':'Tắt'}`)].join(' · '),
       q.length?lunaText(`⏭️ ${String(q[0].title||'Không rõ').slice(0,60)}`):''
@@ -39,7 +40,7 @@ export function panel(p,t,user,keep,view={}){
     e.setTitle(String(t.title||'Không rõ tên bài').slice(0,65)).setFooter(null).setDescription([
       String(t.author?.name||t.author||'').slice(0,48),
       t.isLive?'🔴 Trực tiếp':progress(time,t.duration),
-      `${p.volume}% · ${q.length} bài chờ${keep?' · 24/7 ✓':''}`
+      `${segmentLabel(p)?'A–B · ':''}${p.volume}% · ${q.length} bài chờ${keep?' · 24/7 ✓':''}`
     ].filter(Boolean).join('\n'));
     return {embeds:[e],components:[row([['prev','prev',2,!p.previousTracks.length],['toggle',p.isPaused?'play':'pause',1],['skip'],['heart'],['expand','eq',2,false,'Mở']])]};
   }
@@ -59,6 +60,7 @@ export async function action(p,i,stop){
   if(key==='back'||key==='forward'){
     const t=p.currentTrack, ms=Math.max(0,Math.floor(p.getTime().current)+(key==='back'?-10000:10000));
     if(t?.isLive||!(ms<t?.duration))return 'Không thể tua đến mốc này.';
+    cancelSegment(p);
     return await p.seek(ms)?undefined:'Nguồn không hỗ trợ tua.';
   }
   if(key==='eq')return filter(p,i.values[0]);

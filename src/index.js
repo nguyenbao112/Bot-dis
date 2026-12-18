@@ -1,3 +1,4 @@
+import {cancelSegment} from './segment.js';
 import {setStyle,voiceLabels} from './appearance.js';
 import {unattended,cooldown} from './smart.js';
 import {findSongs} from './search.js';
@@ -149,6 +150,7 @@ function inspect(id,state){
   if(idle && liveTracks.has(id) && !liveTracks.get(id).timer)finish(p);
   if(shouldLeave(state,empty,idle,Date.now()) && !state.busy){
     console.log(`[Voice] auto-leave guild=${id} empty=${empty} idle=${idle} keep=${state.keep}`);
+    cancelSegment(p);
     liveTracks.delete(id);
     void persist(id,{current:null,queue:[],voice:null,position:0});
     sessions.delete(id);
@@ -311,7 +313,7 @@ manager.on('trackStart',async(p,t)=>{
     });
   }catch(e){if(panels.get(id)===state)closePanel(id);console.warn('Panel:',e.message);}
 });
-manager.on('trackEnd',p=>{closePanel(p.guildId);finish(p)});
+manager.on('trackEnd',p=>{cancelSegment(p);closePanel(p.guildId);finish(p)});
 manager.on('queueEnd',p=>{
   const state=sessions.get(p.guildId);
   if(state){
@@ -402,6 +404,7 @@ function finish(p){
  },1800);
 }
 async function stopMusic(p,user){
+ cancelSegment(p);
  batches.delete(p.guildId);
  const id=p.guildId,last=liveTracks.get(id);if(last)last.stopping=true;
  try{const result=await stopPlayback(p,panels,closePanel,user,sessions.get(id)?.keep);
@@ -590,6 +593,7 @@ const loaded=install(client,async (msg,command,query) => {
       void persist(msg.guildId,{keep:false,voice:null,current:null,queue:[],paused:false,position:0});
       batches.delete(msg.guildId);
       sessions.delete(msg.guildId);
+      if(player)cancelSegment(player);
       await manager.destroy(msg.guildId);
       return await reply("👋 Bot đã rời phòng voice.");
     }
