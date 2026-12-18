@@ -1,3 +1,4 @@
+import {connectSaved,errorTag,handoff} from './handoff.js';
 import {resumeSource,restoreTrack} from './restore.js';
 import {cancelSegment} from './segment.js';
 import {setStyle,voiceLabels} from './appearance.js';
@@ -184,7 +185,13 @@ function handleMute(p,muted,away=false){
 client.on(Events.VoiceStateUpdate,(old,next)=>{
   const id=next.guild.id;
   if(next.id===client.user?.id && old.channelId && !next.channelId && !closing && sessions.get(id)?.keep){
-    void persist(id,{voice:null});
+    const state=sessions.get(id);
+    const connection=manager.get(id)?.connection;
+    // A failed join may produce its own disconnect just after connect() rejects.
+    if(!state.failedJoin&&(!state.joining||connection?.state?.closeCode===4014)){
+      state.cancelRestore=true;
+      void persist(id,{voice:null});
+    }
   }
   if(next.id===client.user?.id && old.channelId && !next.channelId)console.log(`[Voice] disconnected guild=${id} keep=${sessions.get(id)?.keep} closing=${closing}`);
   if(sessions.has(id)) inspect(id,session(id));
@@ -264,6 +271,7 @@ manager.on('trackStart',async(p,t)=>{
   const id=p.guildId, channel=p.textChannel||client.channels.cache.get(p.textChannelId);
   closePanel(id);
   session(id).idle=null;
+  session(id).failedJoin=false;
   liveTracks.set(id,{title:t?.title,channel});
   syncLabel(id);
   if(!restoring.has(id)&&client.guilds.cache.get(id)?.members.me?.voice.serverMute)handleMute(p,true);
@@ -358,7 +366,7 @@ function persist(id,patch={}){
  const p=manager.get(id),state=sessions.get(id);
  try{
  const voice=client.guilds.cache.get(id)?.members.me?.voice.channelId;
- return music.save(id,{...(p && !restoring.has(id)?{...capture(p),...(heldByMute(p)?{paused:false}:{})}:{}),...(state?{keep:state.keep}:{}),...(voice?{voice}:{}),...(p?.textChannelId?{text:p.textChannelId}:{}),audio:audioSettings.get(id)||{},...patch});
+ return music.save(id,{...(p && !restoring.has(id)&&!state?.failedJoin?{...capture(p),...(heldByMute(p)?{paused:false}:{})}:{}),...(state?{keep:state.keep}:{}),...(voice?{voice}:{}),...(p?.textChannelId?{text:p.textChannelId}:{}),audio:audioSettings.get(id)||{},...patch});
  }catch(e){console.warn('[DB] snapshot',e.name);return Promise.resolve(false)}
 }
 function sessionOptions(id){return {volume:music.rows.get(id)?.volume??100,...options(audioSettings.get(id)),antiStuck:{enabled:true,maxRetries:1,retryDelayMs:1000,reusePreloadFirst:true,reduceQualityOnRetry:false},leaveOnEmpty:false,leaveOnEnd:false,leaveTimeout:0,extractorTimeout:extractMs,lowPerformance:false}}
@@ -373,18 +381,26 @@ async function restoreMusic(){
   audioSettings.set(id,data.audio||{});
   if(data.board)void board.reset(id);
   if(!data.keep)continue;
-  session(id).keep=true;
+  const state=session(id);state.keep=true;state.cancelRestore=false;
   const voice=client.channels.cache.get(data.voice);
   if(!voice?.isVoiceBased()||voice.guildId!==id||!voice.joinable)continue;
   restoring.add(id);
+  let stage="create";
   const start=Date.now(),mark=stage=>console.log(`[Restore] ${id} ${stage} +${Date.now()-start}ms`);
   try{
    const p=await manager.create(id,sessionOptions(id));
    const text=client.channels.cache.get(data.text);
    if(text?.guildId===id){p.textChannel=text;p.textChannelId=text.id}
-   watchVoice(p,await p.connect(voice,{selfDeaf:true}),()=>manager.get(id));
-   mark("voice-ready");
+   stage='connect';state.joining=true;
+   const valid=()=>!closing&&state.keep&&!state.cancelRestore&&sessions.get(id)===state&&manager.get(id)===p;
+   const conn=await connectSaved({player:p,channel:voice,valid,mark});
+   if(!conn||!valid()){mark('cancelled');return}
+   state.joining=false;state.failedJoin=false;
+   watchVoice(p,conn,()=>manager.get(id));
+   mark('voice-ready');stage='preferences';
    await preferences(p,data);
+   if(!valid())return;
+   stage="track";
    if(data.current && data.current.requestedBy){
     await restoreTrack(p,data,mark);
     if(!data.paused){
@@ -394,8 +410,10 @@ async function restoreMusic(){
      },500);timer.unref();
     }
    }
-   if(data.queue?.length){p.queue.addMultiple(data.queue);if(!data.current)await p.play(null)}
-  }catch(e){console.warn('[DB] voice restore failed',e.name)}finally{restoring.delete(id);if(client.guilds.cache.get(id)?.members.me?.voice.serverMute)handleMute(manager.get(id),true)}
+   if(valid()&&data.queue?.length){p.queue.addMultiple(data.queue);if(!data.current)await p.play(null)}
+  }catch(e){mark(`failed stage=${stage} ${errorTag(e)}`)}finally{
+   if(state.joining&&!state.cancelRestore&&state.keep)state.failedJoin=true;
+   state.joining=false;restoring.delete(id);if(client.guilds.cache.get(id)?.members.me?.voice.serverMute)handleMute(manager.get(id),true)}
  }
 }
 async function loadMusic(){
@@ -554,6 +572,7 @@ const loaded=install(client,async (msg,command,query) => {
       return await reply(state.keep?`♾️ 24/7 bật · ${msg.guild?.members.me?.voice.channelId?'Đang ở <#'+msg.guild.members.me.voice.channelId+'>':'Dùng /join để vào phòng.'}`:'🌙 24/7 tắt · Rời khi trống 3 phút hoặc hết nhạc 5 phút.');
     }
 
+    if(restoring.has(msg.guildId)&&['join','play','p','sc','scplay','pn','playnext'].includes(command))return reply('Đang khôi phục phiên nhạc. Chờ một chút rồi thử lại nhé.');
     const botRoom=msg.guild?.members.me?.voice.channelId;
     if(command==='leave' && sessions.get(msg.guildId)?.keep && msg.author.id!==MUSIC_ADMIN_ID)
       return await reply('🔒 Chỉ Music Admin có thể cho bot rời phòng khi bật 24/7.');
@@ -590,7 +609,7 @@ const loaded=install(client,async (msg,command,query) => {
         if (!activePlayer.connection) {
           watchVoice(activePlayer, await activePlayer.connect(voiceChannel, { selfDeaf: true }),()=>manager.get(msg.guildId));
         }
-        session(msg.guildId);
+        session(msg.guildId).failedJoin=false;
         void persist(msg.guildId,{voice:voiceChannel.id});
         return await reply(`📌 Đã vào **${voiceChannel.name}**`);
       } catch (error) {
@@ -849,6 +868,10 @@ async function shutdown(){
   clearInterval(audioMonitor);
   loop.disable();
   server.close();
+  // Render can overlap two processes. The retiring one must not kick its replacement.
+  for(const [id,state] of sessions)if(state.keep){
+    try{handoff(manager.get(id))}catch(e){console.warn('[Voice] handoff',errorTag(e))}
+  }
   try { await manager.destroy(); } finally { await client.destroy(); await settingsPool?.end(); }
 }
 for(const signal of ['SIGTERM','SIGINT']) process.once(signal,shutdown);
