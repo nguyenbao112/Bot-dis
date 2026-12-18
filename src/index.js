@@ -236,7 +236,7 @@ manager.on('trackStart',async(p,t)=>{
       }catch(e){console.warn('Panel:',e.message);}finally{editing=false;}
     }
     state.refresh=refresh;
-    state.timer=setInterval(refresh,20000);
+    state.timer=setInterval(refresh,3000);
     const collector=state.collector=m.createMessageComponentCollector();
     collector.on('end',()=>{if(panels.get(id)===state)closePanel(id)});
     collector.on('collect',async i=>{
@@ -619,6 +619,7 @@ const loaded=install(client,async (msg,command,query) => {
   } catch (error) {
     console.error("🔥 ERROR:", error);
   } finally {
+    if(!closing && ['seek','replay','pause','resume'].includes(command))void panels.get(msg.guildId)?.refresh?.();
     if(!closing && /^(?:b\.)?(?:volume|vol|filter|clarity|loop|autoplay|pause|resume|remove|clear|shuffle|play|p|sc|scplay|playnext|pn)$/.test(command) && manager.get(msg.guildId))void persist(msg.guildId);
   }
 },settingsPool);
