@@ -97,6 +97,7 @@ const manager = new PlayerManager({
   autoCleanup: false,
   leaveOnEmpty: false,
   leaveOnEnd: false,
+  leaveTimeout: 0,
   extractorTimeout: extractMs,
 });
 
@@ -119,7 +120,7 @@ let closing=false;
 const sessions=new Map();
 const audioMonitor=monitorAudio(sessions,manager,loop,()=>cpuPercent);
 function session(id){
-  if(!sessions.has(id)) sessions.set(id,{keep:false,busy:0});
+  if(!sessions.has(id)) sessions.set(id,{keep:music.rows.get(id)?.keep===true,busy:0});
   return sessions.get(id);
 }
 function inspect(id,state){
@@ -134,6 +135,7 @@ function inspect(id,state){
   const idle=!p.currentTrack && !p.isPlaying && !p.isPaused && !p.upcomingTracks?.length && !state.busy;
   if(idle && liveTracks.has(id) && !liveTracks.get(id).timer)finish(p);
   if(shouldLeave(state,empty,idle,Date.now()) && !state.busy){
+    console.log(`[Voice] auto-leave guild=${id} empty=${empty} idle=${idle} keep=${state.keep}`);
     liveTracks.delete(id);
     void persist(id,{current:null,queue:[],voice:null,position:0});
     sessions.delete(id);
@@ -152,6 +154,7 @@ function handleMute(p,muted){
 }
 client.on(Events.VoiceStateUpdate,(old,next)=>{
   const id=next.guild.id;
+  if(next.id===client.user?.id && old.channelId && !next.channelId)console.log(`[Voice] disconnected guild=${id} keep=${sessions.get(id)?.keep} closing=${closing}`);
   if(next.id===client.user?.id && next.channelId && (old.serverMute!==next.serverMute || old.channelId!==next.channelId))handleMute(manager.get(id),next.serverMute===true);
   if(sessions.has(id)) inspect(id,session(id));
 });
@@ -217,6 +220,7 @@ function closePanel(id){
 manager.on('trackStart',async(p,t)=>{
   const id=p.guildId, channel=p.textChannel||client.channels.cache.get(p.textChannelId);
   closePanel(id);
+  session(id).idle=null;
   liveTracks.set(id,{title:t?.title,channel});
   if(!restoring.has(id)&&client.guilds.cache.get(id)?.members.me?.voice.serverMute)handleMute(p,true);
   if(!restoring.has(id))void persist(id);
@@ -261,7 +265,12 @@ manager.on('trackStart',async(p,t)=>{
   }catch(e){if(panels.get(id)===state)closePanel(id);console.warn('Panel:',e.message);}
 });
 manager.on('trackEnd',p=>{closePanel(p.guildId);finish(p)});
-manager.on('queueEnd',p=>{closePanel(p.guildId);finish(p)});
+manager.on('queueEnd',p=>{
+  const state=sessions.get(p.guildId);
+  if(state)state.idle=null;
+  console.log(`[Voice] queue-end guild=${p.guildId} keep=${state?.keep}`);
+  closePanel(p.guildId);finish(p);
+});
 
 manager.on("playerError", (player, error, track) => {
   console.error("========================================");
@@ -287,7 +296,7 @@ function persist(id,patch={}){
  return music.save(id,{...(p && !restoring.has(id)?{...capture(p),...(heldByMute(p)?{paused:false}:{})}:{}),...(state?{keep:state.keep}:{}),...(voice?{voice}:{}),...(p?.textChannelId?{text:p.textChannelId}:{}),audio:audioSettings.get(id)||{},...patch});
  }catch(e){console.warn('[DB] snapshot',e.name);return Promise.resolve(false)}
 }
-function sessionOptions(id){return {volume:music.rows.get(id)?.volume??100,...options(audioSettings.get(id)),antiStuck:{enabled:true,maxRetries:1,retryDelayMs:1000,reusePreloadFirst:true,reduceQualityOnRetry:false},leaveOnEmpty:false,leaveOnEnd:false,extractorTimeout:extractMs,lowPerformance:false}}
+function sessionOptions(id){return {volume:music.rows.get(id)?.volume??100,...options(audioSettings.get(id)),antiStuck:{enabled:true,maxRetries:1,retryDelayMs:1000,reusePreloadFirst:true,reduceQualityOnRetry:false},leaveOnEmpty:false,leaveOnEnd:false,leaveTimeout:0,extractorTimeout:extractMs,lowPerformance:false}}
 async function preferences(p,data){
  if(!data)return;
  p.loop(data.loop||'off');p.autoPlay(!!data.auto);
