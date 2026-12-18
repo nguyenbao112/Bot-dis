@@ -5,7 +5,7 @@ import {PlayerManager} from 'ziplayer';
 import {MUSIC_ADMIN_ID} from '../src/core.js';
 test('clamp progress',()=>assert.match(progress(80000,60000),/1:00 .*● 1:00/));
 test('unknown duration',()=>assert(!progress(0,0).includes('NaN')));
-test('panel with real offline player',async()=>{const m=new PlayerManager();try{const p=await m.create('123456789101112131');const out=JSON.parse(JSON.stringify(panel(p,{title:'Test',duration:60000},'a',true)));assert.deepEqual(out.components.map(r=>r.components.length),[5,5,3,1]);assert.equal(out.embeds[0].fields[4].value,'Bật')}finally{await m.destroy()}});
+test('panel with real offline player',async()=>{const m=new PlayerManager();try{const p=await m.create('123456789101112131');const out=JSON.parse(JSON.stringify(panel(p,{title:'Test',duration:60000},'a',true)));assert.deepEqual(out.components.map(r=>r.components.length),[5,5,3,1]);assert.match(out.embeds[0].description,/24\/7 ✓/);assert(!out.embeds[0].fields?.length)}finally{await m.destroy()}});
 const event=id=>({customId:'up',user:{id},guild:{members:{me:{voice:{channelId:'a'}},cache:new Map()}}});
 test('deny stranger',async()=>assert.match(await action({currentTrack:{requestedBy:'owner'}},event('x')),/🔒/));
 test('admin volume cap',async()=>{let v;await action({volume:195,setVolume:n=>v=n},event(MUSIC_ADMIN_ID));assert.equal(v,200)});

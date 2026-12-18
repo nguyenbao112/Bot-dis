@@ -1,3 +1,5 @@
+import {boards} from './board.js';
+import {guardYouTube,extractMs,interval} from './stability.js';
 import {lunaText} from "./icons.js";
 import {syncMute,heldByMute} from './mute.js';
 import {memory,capture,ended} from './memory.js';
@@ -86,7 +88,7 @@ const client = new Client({
 
 const manager = new PlayerManager({
   plugins: [
-    new YouTubePlugin(),
+    guardYouTube(new YouTubePlugin()),
     new SpotifyPlugin(),
     new SoundCloudPlugin(),
     new TTSPlugin(),
@@ -95,7 +97,7 @@ const manager = new PlayerManager({
   autoCleanup: false,
   leaveOnEmpty: false,
   leaveOnEnd: false,
-  extractorTimeout: 60000,
+  extractorTimeout: extractMs,
 });
 
 /* =========================================================
@@ -208,6 +210,7 @@ function closePanel(id){
   panels.delete(id);
   clearInterval(state.timer);
   state.collector?.stop();
+  if(state.fixed){if(state.message)void board.idle(id,state.message);return;}
   if(state.stopping)return;
   state.message?.delete().catch(()=>state.message.edit({embeds:[card('⏹️ Đã kết thúc')],components:[]}).catch(()=>{}));
 }
@@ -218,12 +221,13 @@ manager.on('trackStart',async(p,t)=>{
   if(!restoring.has(id)&&client.guilds.cache.get(id)?.members.me?.voice.serverMute)handleMute(p,true);
   if(!restoring.has(id))void persist(id);
   if(!channel||!t)return;
-  const state={}; panels.set(id,state);
+  const fixed=board.channel(id)?.id===channel.id;
+  const state={fixed}; panels.set(id,state);
   const valid=()=>panels.get(id)===state && manager.get(id)===p && !!p.currentTrack;
   try{
     const data=render(p,t);
-    const m=await channel.send(data);
-    if(!valid()){await m.delete().catch(()=>{});return;}
+    const m=fixed?await board.show(id,channel,data):await channel.send(data);
+    if(!valid()){if(fixed){if(!panels.has(id))void board.idle(id,m);return;}await m.delete().catch(()=>{});return;}
     state.message=m;
     let last=JSON.stringify(data),editing=false;
     async function refresh(){
@@ -236,7 +240,11 @@ manager.on('trackStart',async(p,t)=>{
       }catch(e){console.warn('Panel:',e.message);}finally{editing=false;}
     }
     state.refresh=refresh;
-    state.timer=setInterval(refresh,3000);
+    let nextTick=Date.now()+3000;
+    state.timer=setInterval(()=>{
+      const now=Date.now();if(now<nextTick)return;
+      nextTick=now+interval(sessions.get(id),now);void refresh();
+    },3000);
     const collector=state.collector=m.createMessageComponentCollector();
     collector.on('end',()=>{if(panels.get(id)===state)closePanel(id)});
     collector.on('collect',async i=>{
@@ -270,6 +278,7 @@ manager.on("playerError", (player, error, track) => {
 installGuide(client);
 const settingsPool=await database(process.env.DATABASE_URL);
 const music=memory(settingsPool);
+const board=boards(client,music);
 const liveTracks=new Map(), restoring=new Set();
 function persist(id,patch={}){
  const p=manager.get(id),state=sessions.get(id);
@@ -278,7 +287,7 @@ function persist(id,patch={}){
  return music.save(id,{...(p && !restoring.has(id)?{...capture(p),...(heldByMute(p)?{paused:false}:{})}:{}),...(state?{keep:state.keep}:{}),...(voice?{voice}:{}),...(p?.textChannelId?{text:p.textChannelId}:{}),audio:audioSettings.get(id)||{},...patch});
  }catch(e){console.warn('[DB] snapshot',e.name);return Promise.resolve(false)}
 }
-function sessionOptions(id){return {volume:music.rows.get(id)?.volume??100,...options(audioSettings.get(id)),antiStuck:{enabled:true,maxRetries:3,retryDelayMs:1000,reusePreloadFirst:true,reduceQualityOnRetry:true},leaveOnEmpty:false,leaveOnEnd:false,extractorTimeout:60000,lowPerformance:false}}
+function sessionOptions(id){return {volume:music.rows.get(id)?.volume??100,...options(audioSettings.get(id)),antiStuck:{enabled:true,maxRetries:1,retryDelayMs:1000,reusePreloadFirst:true,reduceQualityOnRetry:false},leaveOnEmpty:false,leaveOnEnd:false,extractorTimeout:extractMs,lowPerformance:false}}
 async function preferences(p,data){
  if(!data)return;
  p.loop(data.loop||'off');p.autoPlay(!!data.auto);
@@ -288,6 +297,7 @@ async function restoreMusic(){
  for(const [id,data] of music.rows){
   if(!client.guilds.cache.has(id)||manager.get(id))continue;
   audioSettings.set(id,data.audio||{});
+  if(data.board)await board.reset(id);
   if(!data.keep)continue;
   session(id).keep=true;
   const voice=client.channels.cache.get(data.voice);
@@ -335,7 +345,7 @@ async function stopMusic(p,user){
 }
 const loaded=install(client,async (msg,command,query) => {
   try {
-    const musicCommands = [...controls,
+    const musicCommands = [...controls,'panel',
       "normalize", "crossfade", "gapless", "playnext", "pn", "help", "h", "play", "p", "scplay", "sc", "pause", "resume",
       "skip", "s", "stop", "volume", "vol", "filter", "clarity",
       "queue", "q", "nowplaying", "np", "join", "leave", "247", "ping"
@@ -348,6 +358,13 @@ const loaded=install(client,async (msg,command,query) => {
       return expire(sent,command,typeof value==='string'?value:'',msg.removeResponse);
     };
     if (closing || !acceptEvent(msg.id)) return;
+    if(command==='panel'){
+      if(msg.author.id!==MUSIC_ADMIN_ID)return await reply(denied);
+      if(panels.has(msg.guildId)||manager.get(msg.guildId)?.currentTrack)return await reply('❌ Hãy dừng nhạc trước khi đổi bảng.');
+      if(query==='on')return await reply(await board.enable(msg.guildId,msg.channel));
+      if(query==='off')return await reply(await board.disable(msg.guildId));
+      return await reply('Dùng `B.panel on` trong kênh nhạc hoặc `B.panel off`.');
+    }
     const received = Date.now();
     const delivery = received - msg.createdTimestamp;
     console.log(`[cmd ${msg.id}] ${command} delivery≈${delivery}ms`);

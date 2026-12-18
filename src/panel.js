@@ -1,4 +1,4 @@
-import {icon} from './icons.js';
+import {icon,lunaText} from './icons.js';
 import {EmbedBuilder,ActionRowBuilder,ButtonBuilder,StringSelectMenuBuilder} from 'discord.js';
 import {filter,presets} from './audio.js';
 import {control} from './controls.js';
@@ -19,10 +19,15 @@ export function panel(p,t,user,keep){
   const e=new EmbedBuilder().setColor(p.isPaused?0xffbf69:0xb39aff)
     .setAuthor({name:`${p.isPaused?'Ⅱ  TẠM DỪNG':'♫  ĐANG PHÁT'}   /   ${String(t.source||'Music').toUpperCase().slice(0,50)}`})
     .setTitle(String(t.title||'Không rõ tên bài').slice(0,250))
-    .setDescription([String(t.author||'').slice(0,120),t.isLive?'🔴 Trực tiếp':progress(p.getTime().current,t.duration)].filter(Boolean).join('\n\n'))
-    .addFields(...[['Âm lượng',`${p.volume}%`],['Lặp',modes[loop]||'Tắt'],['Bộ lọc',labels[active]],['Hàng đợi',`${q.length} bài`],['24/7',keep?'Bật':'Tắt'],['Tự phát',p.autoPlay()?'Bật':'Tắt']].map(([name,value])=>({name,value,inline:true})))
-    .setFooter({text:`Yêu cầu bởi ${String(user||'Ẩn danh').slice(0,100)}   •   Luna  /  Bot-dis`});
-  if(q.length)e.addFields({name:'Tiếp theo',value:String(q[0].title||'Không rõ').slice(0,200)});
+    .setDescription([
+      String(t.author||t.metadata?.author||'').slice(0,80),
+      t.isLive?'🔴 Trực tiếp':progress(p.getTime().current,t.duration),
+      '',
+      [lunaText(`🔊 ${p.volume}%`),lunaText(`🔁 ${modes[loop]||'Tắt'}`),lunaText(`📋 ${q.length} bài`)].join(' · '),
+      [lunaText(`🎛️ ${labels[active]}`),`24/7 ${keep?'✓':'–'}`,lunaText(`📻 ${p.autoPlay()?'Bật':'Tắt'}`)].join(' · '),
+      q.length?lunaText(`⏭️ ${String(q[0].title||'Không rõ').slice(0,60)}`):''
+    ].join('\n').trim())
+    .setFooter({text:`${String(user||'Ẩn danh').slice(0,50)}   •   Luna Music`});
   for(const [key,url] of [['setURL',t.url],['setThumbnail',t.thumbnail]])try{if(/^https?:\/\//i.test(url)&&url.length<2048)e[key](new URL(url).href)}catch{}
   const time=p.getTime().current||0, noSeek=!!t.isLive||!(t.duration>0);
   const row=items=>new ActionRowBuilder().addComponents(...items.map(([id,key=id,style=2,disabled=false,label])=>{

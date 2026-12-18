@@ -1,3 +1,4 @@
+import {underLoad} from './stability.js';
 import {readFile} from 'node:fs/promises';
 export function playbackGap(before,current){
   if(!before||before.resource!==current.resource||current.position<before.position)return 0;
@@ -24,6 +25,7 @@ export function monitorAudio(sessions,manager,loop,cpu){
         const sample={resource,time:performance.now(),position:resource.playbackDuration};
         const gap=playbackGap(previous.get(state),sample);previous.set(state,sample);
         const udp=p.connection?.ping?.udp;
+        if(underLoad(gap,peak,throttled))state.pressureUntil=Date.now()+15000;
         if(gap>=100||peak>=120||udp>250||throttled>150){
           console.warn(`[Audio] ${id} source=${p.currentTrack?.source} gap=${gap}ms loopMax=${peak}ms throttle=${throttled}ms voiceUDP=${udp??'?'}ms nodeCPU=${cpu()}% rss=${Math.round(process.memoryUsage().rss/1048576)}MiB`);
         }

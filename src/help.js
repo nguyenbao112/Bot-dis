@@ -26,7 +26,7 @@ export function guide(owner,index=0){
  if(!items.length)embed.setDescription('**1.** Vào một phòng thoại.\n**2.** Gõ `/play`, chọn lệnh rồi điền tên bài hoặc link vào `bai_hat`.\n**3.** Nhấn Gửi. Dùng các nút dưới bài hát để điều khiển.')
    .addFields({name:'Cách nhanh',value:'`B.p Nơi này có anh`\nTrong kênh yêu cầu nhạc đã bật, bạn chỉ cần gửi tên bài hoặc link.'});
  else {
-   if(index===7)embed.setDescription('Ba cài đặt âm thanh cuối áp dụng khi tạo trình phát mới. Dùng `off` để tắt.');
+   if(index===7)embed.setDescription('`B.panel on` hoặc `B.panel off`: bật/tắt bảng cố định khi nhạc đã dừng.\nBa cài đặt âm thanh cuối áp dụng khi tạo trình phát mới. Dùng `off` để tắt.');
    else if([2,3,5].includes(index))embed.setDescription('Quyền điều khiển: người yêu cầu bài hoặc Music Admin.');
    const blocks=items.map(([cmd,example,description])=>{
      const slash='`/'+cmd+'`';

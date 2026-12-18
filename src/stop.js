@@ -14,12 +14,12 @@ export async function stopPlayback(player,panels,close,user,keep=false,schedule=
         {name:'Dừng bởi',value:`<@${user}>`,inline:true},
         {name:'Chế độ 24/7',value:keep?'Đang bật':'Đang tắt',inline:true}
       ],footer:{text:'Dùng /play để nghe tiếp  •  Tự xóa sau 15 giây'}}]};
-      try{await message.edit(summary);schedule(()=>message.delete().catch(()=>{}),15000).unref?.();}
-      catch{await message.delete().catch(()=>{});return true;}
+      try{const target=before.fixed?await message.channel.send(summary):message;if(!before.fixed)await message.edit(summary);schedule(()=>target.delete().catch(()=>{}),15000).unref?.();}
+      catch{if(!before.fixed)await message.delete().catch(()=>{});return true;}
       return 'summary';
     }
     return true;
   }finally{
-    if(message && !stopped){before.stopping=false;if(panels.get(id)!==before)await message.delete().catch(()=>{});}
+    if(message && !stopped){before.stopping=false;if(!before.fixed&&panels.get(id)!==before)await message.delete().catch(()=>{});}
   }
 }
