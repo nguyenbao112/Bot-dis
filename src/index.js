@@ -1,3 +1,4 @@
+import {unattended,cooldown} from './smart.js';
 import {findSongs} from './search.js';
 import {personal} from './personal.js';
 import {libraryView} from './library-ui.js';
@@ -52,6 +53,7 @@ import { InfinityPlugin } from "@ziplayer/infinity";
 
 const acceptEvent = eventGuard();
 const enqueue = guildQueue();
+const waitFor=cooldown();
 const batches=new Map();
 const denied = "🔒 Chỉ người yêu cầu bài hiện tại hoặc quản trị viên nhạc mới được điều khiển.";
 
@@ -134,11 +136,14 @@ function inspect(id,state){
   const channel=client.guilds.cache.get(id)?.members.me?.voice.channel;
   const p=manager.get(id);
   if(!channel || !p){
+    delete state.vacant;
     state.empty=state.idle=null;
     if(!state.busy && !state.keep) sessions.delete(id);
     return;
   }
   const empty=!channel.members.some(m=>!m.user.bot);
+  const away=unattended(state,channel.id,empty,music.rows.get(id)?.smartPause!==false,Date.now());
+  if(!restoring.has(id)&&p.currentTrack)handleMute(p,client.guilds.cache.get(id)?.members.me?.voice.serverMute===true,away);
   const idle=!p.currentTrack && !p.isPlaying && !p.isPaused && !p.upcomingTracks?.length && !state.busy;
   if(idle && liveTracks.has(id) && !liveTracks.get(id).timer)finish(p);
   if(shouldLeave(state,empty,idle,Date.now()) && !state.busy){
@@ -159,11 +164,15 @@ function watchVoice(p,conn,current){
  watch(p,connection,current);
  guardVoice(p,connection);
 }
-function handleMute(p,muted){
+function handleMute(p,muted,away=false){
   if(!p||closing)return;
-  syncMute(p,muted,on=>{
+  const reason=muted?'mute':away?'empty':null;
+  const state=sessions.get(p.guildId);
+  const previous=state?.pauseReason;
+  if(state)state.pauseReason=reason;
+  syncMute(p,Boolean(reason),on=>{
     void panels.get(p.guildId)?.refresh?.();
-    const text=on?'🔇 Bot bị tắt mic trên server. Nhạc đã tạm dừng và sẽ phát tiếp khi mở mic.':'🔊 Bot đã được mở mic. Nhạc đang phát tiếp.';
+    const text=on?(muted?'🔇 Bot bị tắt mic trên server. Đã tạm dừng.':'⏸️ Phòng trống 30 giây. Luna tạm dừng nhưng vẫn ở lại.'):(previous==='empty'?'▶️ Luna phát tiếp bài đang nghe.':'🔊 Đã mở mic. Nhạc đang phát tiếp.');
     const ch=p.textChannel||client.channels.cache.get(p.textChannelId);
     ch?.send(notice(text)).then(m=>setTimeout(()=>m.delete().catch(()=>{}),20000).unref()).catch(e=>console.warn('Mute notice',e.code));
   }).catch(e=>console.warn('Mute sync',e.message));
@@ -174,7 +183,6 @@ client.on(Events.VoiceStateUpdate,(old,next)=>{
     void persist(id,{voice:null});
   }
   if(next.id===client.user?.id && old.channelId && !next.channelId)console.log(`[Voice] disconnected guild=${id} keep=${sessions.get(id)?.keep} closing=${closing}`);
-  if(next.id===client.user?.id && next.channelId && (old.serverMute!==next.serverMute || old.channelId!==next.channelId))handleMute(manager.get(id),next.serverMute===true);
   if(sessions.has(id)) inspect(id,session(id));
 });
 client.on(Events.GuildDelete,g=>{sessions.delete(g.id);audioSettings.delete(g.id);closePanel(g.id);});
@@ -274,6 +282,7 @@ manager.on('trackStart',async(p,t)=>{
     collector.on('collect',async i=>{
       if(!acceptEvent(i.id))return;
       try{
+        if(i.user.id!==MUSIC_ADMIN_ID&&waitFor(id,i.user.id,'button'))return await i.reply({content:'Chờ 1 giây rồi bấm lại nhé.',flags:64});
         if(i.customId==='heart'){
           const song=valid()?p.currentTrack:null;
           await i.deferReply({flags:64});
@@ -392,7 +401,7 @@ async function stopMusic(p,user){
 }
 const loaded=install(client,async (msg,command,query) => {
   try {
-    const musicCommands = [...controls,'search','library','panel',
+    const musicCommands = [...controls,'smartpause','search','library','panel',
       "normalize", "crossfade", "gapless", "playnext", "pn", "help", "h", "play", "p", "scplay", "sc", "pause", "resume",
       "skip", "s", "stop", "volume", "vol", "filter", "clarity",
       "queue", "q", "nowplaying", "np", "join", "leave", "247", "ping"
@@ -405,6 +414,20 @@ const loaded=install(client,async (msg,command,query) => {
       return expire(sent,command,typeof value==='string'?value:'',msg.removeResponse);
     };
     if (closing || !acceptEvent(msg.id)) return;
+    if(command==='smartpause'){
+      const id=msg.guildId,mode=query.trim().toLowerCase();
+      if(!mode||mode==='status')return reply(`Tạm dừng khi phòng trống: ${music.rows.get(id)?.smartPause===false?'Tắt':'Bật'} · Chỉ áp dụng khi bật 24/7.`);
+      if(msg.author.id!==MUSIC_ADMIN_ID)return reply(denied);
+      if(!['on','off'].includes(mode))return reply('Dùng B.smartpause on hoặc B.smartpause off.');
+      const saved=await music.save(id,{smartPause:mode==='on'});
+      inspect(id,session(id));
+      return reply(`Smart Pause ${mode==='on'?'bật':'tắt'} · Chỉ áp dụng với 24/7${saved?'':' · Chỉ lưu tạm'}`);
+    }
+    const type=command==='search'?'search':['play','p','sc','scplay','pn','playnext'].includes(command)||(command==='library'&&/^(play|all|mix)\b/i.test(query.trim()))?'play':null;
+    if(type&&msg.author.id!==MUSIC_ADMIN_ID){
+      const seconds=waitFor(msg.guildId,msg.author.id,type);
+      if(seconds)return reply(`Chờ ${seconds} giây rồi thử lại nhé.`);
+    }
     let batch;
     if(command==='library'){
       const op=query.trim().toLowerCase();
