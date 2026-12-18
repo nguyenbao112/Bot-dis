@@ -12,7 +12,10 @@ export function libraryView(r){
  }
  if(r.page>1)nav.push(button(`show ${r.name} ${r.page-1}`,'← Trước'));
  if(r.more)nav.push(button(`show ${r.name} ${r.page+1}`,'Sau →'));
- if(r.confirm)components.push(row(button('remove '+r.confirm,'Xác nhận xóa',4),button('list','Hủy')));
- else components.push(row(...nav));
+ if(r.recent==='off')components.push(row(button('enable','Bật lịch sử riêng',1),button('list','Thư viện')));
+ else if(r.recent==='on')components.push(row(button('list','Thư viện'),button('forget','Tắt và xóa…',4)));
+ else if(r.recent==='confirm')components.push(row(button('erase','Xác nhận xóa',4),button('recent','Hủy')));
+ else if(r.confirm)components.push(row(button('remove '+r.confirm,'Xác nhận xóa',4),button('list','Hủy')));
+ else {if(!r.songs)nav.push(button('recent','Lịch sử riêng'));components.push(row(...nav))}
  return {content:'',embeds:[{color:0x995af7,title:'🌙  Luna Library',description:r.text}],components,allowedMentions:{parse:[]}};
 }

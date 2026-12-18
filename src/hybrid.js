@@ -112,7 +112,7 @@ export function install(client,run,pool=null){
         const state=x=>x?'Bật':'Tắt';
         return await i.editReply(lunaText(`🎧 **Cách nhận lệnh**\n/ · ${state(cfg.slash)}\nB. · ${state(cfg.prefix)}\nTên bài và link · ${state(cfg.requests)} ${cfg.channel?`<#${cfg.channel}>`:''}\nLưu trữ: ${pool?(i.options.data.length?'Đã lưu PostgreSQL':'PostgreSQL'):'Tệp tạm (có thể mất khi deploy)'}`));
       }
-      const msg={privateLibrary:true,guildId:i.guildId,guild:i.guild,id:i.id,author:i.user,member:i.member,channel:i.channel,createdTimestamp:i.createdTimestamp,removeResponse:async()=>{await i.deleteReply();msg.removed=true},reply:data=>i.editReply(data)};
+      const msg={fromLibraryButton:!!lib,privateLibrary:true,guildId:i.guildId,guild:i.guild,id:i.id,author:i.user,member:i.member,channel:i.channel,createdTimestamp:i.createdTimestamp,removeResponse:async()=>{await i.deleteReply();msg.removed=true},reply:data=>i.editReply(data)};
       await run(msg,c==='soundcloud'?'scplay':c,action??String(i.options.data[0]?.value??(['247','autoplay'].includes(c)?'status':'')));
       if(!i.replied&&!msg.removed)await i.editReply(lunaText('Không thể xử lý lệnh lúc này.'));
     }catch(e){console.warn('Slash:',e.message);if(i.deferred&&!i.replied)await i.editReply('Không thể xử lý lệnh.').catch(()=>{});}

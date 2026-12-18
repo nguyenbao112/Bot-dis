@@ -1,3 +1,4 @@
+import {personal} from './personal.js';
 import {libraryView} from './library-ui.js';
 import {library} from './library.js';
 import {guardian} from './guardian.js';
@@ -234,6 +235,7 @@ function closePanel(id){
   state.message?.delete().catch(()=>state.message.edit({embeds:[card('⏹️ Đã kết thúc')],components:[]}).catch(()=>{}));
 }
 manager.on('trackStart',async(p,t)=>{
+  if(!restoring.has(p.guildId))void historyStore.record(t).catch(e=>console.warn('[Recent]',e.code));
   const id=p.guildId, channel=p.textChannel||client.channels.cache.get(p.textChannelId);
   closePanel(id);
   session(id).idle=null;
@@ -313,6 +315,7 @@ manager.on("playerError", (player, error, track) => {
 
 installGuide(client);
 const settingsPool=await database(process.env.DATABASE_URL);
+const historyStore=personal(settingsPool);
 const shelf=library(settingsPool);
 const music=memory(settingsPool);
 const board=boards(client,music);
@@ -398,7 +401,9 @@ const loaded=install(client,async (msg,command,query) => {
     if (closing || !acceptEvent(msg.id)) return;
     let batch;
     if(command==='library'){
-      const result=await shelf(msg.author.id,query,manager.get(msg.guildId)?.currentTrack);
+      const op=query.trim().toLowerCase();
+      const recent=op==='recent'||(msg.fromLibraryButton&&['enable','forget','erase'].includes(op));
+      const result=recent?await historyStore.view(msg.author.id,op).catch(()=>({text:'⚠️ Không truy cập được lịch sử riêng.'})):await shelf(msg.author.id,query,manager.get(msg.guildId)?.currentTrack);
       batch=result.batch;
       if(!result.url&&!batch){
         if(msg.privateLibrary)return await reply(libraryView(result));
