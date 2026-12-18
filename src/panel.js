@@ -13,10 +13,11 @@ export function progress(ms,total){
 }
 const modes={off:'Tắt',track:'Một bài',queue:'Cả hàng đợi'};
 const labels={original:'Nguyên bản',clarity:'Clarity',bass:'Bass Boost',lofi:'Lo-fi',nightcore:'Nightcore',vaporwave:'Vaporwave'};
-export function panel(p,t,user,keep){
+export const themes={lavender:0xb39aff,sakura:0xff91ba,ocean:0x39cadd,galaxy:0x8564ff,midnight:0x736fa6,sunset:0xff8861,frost:0xa2dbff};
+export function panel(p,t,user,keep,view={}){
   const q=p.upcomingTracks, loop=p.queue.getLoopMode();
   const active=Object.keys(labels).find(k=>presets.get(k)&&p.filter.hasFilter(presets.get(k)))||'original';
-  const e=new EmbedBuilder().setColor(p.isPaused?0xffbf69:0xb39aff)
+  const e=new EmbedBuilder().setColor(p.isPaused?0xffbf69:(themes[view.theme]??themes.lavender))
     .setAuthor({name:`${p.isPaused?'Ⅱ  TẠM DỪNG':'♫  ĐANG PHÁT'}   /   ${String(t.source||'Music').toUpperCase().slice(0,50)}`})
     .setTitle(String(t.title||'Không rõ tên bài').slice(0,250))
     .setDescription([
@@ -34,11 +35,19 @@ export function panel(p,t,user,keep){
     const b=new ButtonBuilder().setCustomId(id).setEmoji(icon(key)).setStyle(style).setDisabled(disabled);
     return label?b.setLabel(label):b;
   }));
+  if(view.mini&&!view.open){
+    e.setTitle(String(t.title||'Không rõ tên bài').slice(0,65)).setFooter(null).setDescription([
+      String(t.author?.name||t.author||'').slice(0,48),
+      t.isLive?'🔴 Trực tiếp':progress(time,t.duration),
+      `${p.volume}% · ${q.length} bài chờ${keep?' · 24/7 ✓':''}`
+    ].filter(Boolean).join('\n'));
+    return {embeds:[e],components:[row([['prev','prev',2,!p.previousTracks.length],['toggle',p.isPaused?'play':'pause',1],['skip'],['heart'],['expand','eq',2,false,'Mở']])]};
+  }
   const menu=new StringSelectMenuBuilder().setCustomId('eq').setPlaceholder('Chọn màu âm').addOptions(Object.entries(labels).map(([value,label])=>({value,label,emoji:icon('eq'),default:value===active})));
   return {embeds:[e],components:[
     row([['prev','prev',2,!p.previousTracks.length],['back','back',2,noSeek],['toggle',p.isPaused?'play':'pause',1],['forward','forward',2,noSeek||time+10000>=t.duration],['skip']]),
     row([['down','down',2,p.volume<=0],['up','up',2,p.volume>=200],['shuffle','shuffle',2,q.length<2],['loop',loop==='track'?'one':'loop',loop==='off'?2:3],['stop','stop',4]]),
-    row([['queue','queue',2,false,`Hàng đợi · ${q.length}`],['autoplay','autoplay',p.autoPlay()?3:2,false,'Tự phát'],['info','eq',2,false,'Menu'],['heart']]),
+    row([['queue','queue',2,false,`Hàng đợi · ${q.length}`],['autoplay','autoplay',p.autoPlay()?3:2,false,'Tự phát'],[view.mini?'collapse':'info','eq',2,false,view.mini?'Gọn':'Menu'],['heart']]),
     new ActionRowBuilder().addComponents(menu)]};
 }
 export async function action(p,i,stop){

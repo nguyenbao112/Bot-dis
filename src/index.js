@@ -16,7 +16,7 @@ import {syncIcons} from "./icons.js";
 import {cleanup} from "./cleanup.js";
 const expire=cleanup();
 import {install} from "./hybrid.js";
-import {panel,action} from "./panel.js";
+import {panel,action,themes} from "./panel.js";
 import {options,configure,filter,prioritize,watch} from "./audio.js";
 import { controls, control } from "./controls.js";
 import { request } from "./match.js";
@@ -225,7 +225,7 @@ function notice(text) {
   return { embeds: [new EmbedBuilder().setColor(color).setDescription(lunaText(text.slice(0, 3900)))], allowedMentions: { parse: [], repliedUser: false } };
 }
 const panels=new Map();
-const render=(p,t)=>panel(p,t,client.users.cache.get(t.requestedBy)?.username||t.requestedBy,sessions.get(p.guildId)?.keep);
+const render=(p,t)=>panel(p,t,client.users.cache.get(t.requestedBy)?.username||t.requestedBy,sessions.get(p.guildId)?.keep,{...music.rows.get(p.guildId)?.view,open:panels.get(p.guildId)?.open});
 function closePanel(id){
   const state=panels.get(id);
   if(!state)return;
@@ -280,6 +280,10 @@ manager.on('trackStart',async(p,t)=>{
           return await i.editReply((await shelf(i.user.id,'save',song)).text);
         }
         await i.deferUpdate();
+        if(['expand','collapse'].includes(i.customId)&&valid()){
+          if(i.user.id!==MUSIC_ADMIN_ID&&(!i.member.voice.channelId||i.member.voice.channelId!==i.guild.members.me?.voice.channelId))return i.followUp({content:'Hãy vào cùng phòng với bot.',ephemeral:true});
+          state.open=i.customId==='expand';return await refresh();
+        }
         if(i.customId==='toggle' && i.guild.members.me?.voice.serverMute)return await i.followUp({content:'🔇 Hãy mở mic bot trên server trước.',ephemeral:true});
         const text=await enqueue(id,()=>valid()?action(p,i,()=>stopMusic(p,i.user.id)):'Bảng đã hết hiệu lực.');
         if(text)await i.followUp({content:lunaText(text),ephemeral:true,allowedMentions:{parse:[]}});
@@ -417,10 +421,18 @@ const loaded=install(client,async (msg,command,query) => {
     }
     if(command==='panel'){
       if(msg.author.id!==MUSIC_ADMIN_ID)return await reply(denied);
+      const mode=query.toLowerCase().trim();
+      if(['mini','full'].includes(mode)||Object.hasOwn(themes,mode)){
+        const id=msg.guildId,view={...music.rows.get(id)?.view};
+        if(Object.hasOwn(themes,mode))view.theme=mode;else view.mini=mode==='mini';
+        const live=panels.get(id);if(live)live.open=false;
+        const saved=await music.save(id,{view});await live?.refresh?.();
+        return reply(`Bảng nhạc: ${view.mini?'Mini':'Đầy đủ'} · ${view.theme||'lavender'}${saved?'':' · Chỉ lưu tạm'}`);
+      }
       if(panels.has(msg.guildId)||manager.get(msg.guildId)?.currentTrack)return await reply('❌ Hãy dừng nhạc trước khi đổi bảng.');
       if(query==='on')return await reply(await board.enable(msg.guildId,msg.channel));
       if(query==='off')return await reply(await board.disable(msg.guildId));
-      return await reply('Dùng `B.panel on` trong kênh nhạc hoặc `B.panel off`.');
+      return await reply('`B.panel mini` / `B.panel full` · `B.panel sakura` · Bảng cố định: `B.panel on` / `B.panel off`.');
     }
     const received = Date.now();
     const delivery = received - msg.createdTimestamp;
