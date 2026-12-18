@@ -49,7 +49,7 @@ export function guide(owner,index=0){
    {name:'Bạn muốn làm gì tiếp?',value:'Chọn mục bên dưới để xem cách dùng nút, tạo playlist hoặc xử lý lỗi.'});
  else if(!items.length)embed.setDescription(tips[index]||tips[10]);
  else {
-   if(index===7)embed.setDescription('`B.panel mini` thu gọn cho điện thoại. Nhấn Mở / Gọn để đổi tạm cho bài này. `B.panel full` trở về mặc định.\nĐổi màu viền: `B.panel sakura`. Các màu: lavender, sakura, ocean, galaxy, midnight, sunset, frost.\n`B.panel on` hoặc `B.panel off`: bật/tắt bảng cố định khi nhạc đã dừng.\nBa cài đặt âm thanh cuối áp dụng khi tạo trình phát mới. Dùng `off` để tắt.');
+   if(index===7)embed.setDescription('`B.style sakura #B388FF` đổi chữ neon của bot trong server. Xem font: `B.style`. Bỏ kiểu: `B.style reset`.\n`B.voicestatus on` thay trạng thái phòng hiện tại bằng tên bài (cần quyền đặt trạng thái). Dùng `B.voicestatus off` để xóa. Bật lại sau khi restart.\n`B.panel mini` thu gọn cho điện thoại. Nhấn Mở / Gọn để đổi tạm cho bài này. `B.panel full` trở về mặc định.\nĐổi màu viền: `B.panel sakura`. Các màu: lavender, sakura, ocean, galaxy, midnight, sunset, frost.\n`B.panel on` hoặc `B.panel off`: bật/tắt bảng cố định khi nhạc đã dừng.\nBa cài đặt âm thanh cuối áp dụng khi tạo trình phát mới. Dùng `off` để tắt.');
    else if([2,3,5].includes(index))embed.setDescription('Quyền điều khiển: người yêu cầu bài hoặc Music Admin.');
    const blocks=items.map(([cmd,example,description])=>{
      const slash='`/'+cmd+'`';

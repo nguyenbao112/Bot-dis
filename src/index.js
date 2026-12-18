@@ -1,3 +1,4 @@
+import {setStyle,voiceLabels} from './appearance.js';
 import {unattended,cooldown} from './smart.js';
 import {findSongs} from './search.js';
 import {personal} from './personal.js';
@@ -186,7 +187,15 @@ client.on(Events.VoiceStateUpdate,(old,next)=>{
   if(sessions.has(id)) inspect(id,session(id));
 });
 client.on(Events.GuildDelete,g=>{sessions.delete(g.id);audioSettings.delete(g.id);closePanel(g.id);});
+const labels=voiceLabels(client.rest);
+client.on('raw',packet=>{
+ if(packet.t==='VOICE_CHANNEL_STATUS_UPDATE')labels.observe(packet.d.id??packet.d.channel_id,packet.d.status??null);
+});
 const monitor=setInterval(()=>{
+  if(client.isReady()&&!closing)for(const id of labels.active.keys()){
+    const room=client.guilds.cache.get(id)?.members.me?.voice.channelId;
+    void labels.update(id,room,manager.get(id)).catch(e=>console.warn('[Voice status]',e.code));
+  }
   if(client.isReady()) for(const [id,state] of sessions) inspect(id,state);
   const limit=Number(process.env.RAM_LIMIT_MB);
   if(limit>0 && process.memoryUsage().rss>limit*1048576*0.8){
@@ -401,7 +410,7 @@ async function stopMusic(p,user){
 }
 const loaded=install(client,async (msg,command,query) => {
   try {
-    const musicCommands = [...controls,'smartpause','search','library','panel',
+    const musicCommands = [...controls,'style','voicestatus','smartpause','search','library','panel',
       "normalize", "crossfade", "gapless", "playnext", "pn", "help", "h", "play", "p", "scplay", "sc", "pause", "resume",
       "skip", "s", "stop", "volume", "vol", "filter", "clarity",
       "queue", "q", "nowplaying", "np", "join", "leave", "247", "ping"
@@ -414,6 +423,18 @@ const loaded=install(client,async (msg,command,query) => {
       return expire(sent,command,typeof value==='string'?value:'',msg.removeResponse);
     };
     if (closing || !acceptEvent(msg.id)) return;
+    if(command==='style'||command==='voicestatus'){
+      if(msg.author.id!==MUSIC_ADMIN_ID)return reply(denied);
+      try{
+        if(command==='style')return await reply(await setStyle(client.rest,msg.guildId,query));
+        const room=msg.guild.members.me?.voice.channelId;
+        const mode=query.trim().toLowerCase();
+        if(!['on','off'].includes(mode))return reply('`B.voicestatus on` thay trạng thái phòng hiện tại bằng tên bài. `B.voicestatus off` xóa trạng thái Luna.');
+        if(mode==='on'&&(!room||room!==msg.member.voice.channelId))return reply('Vào cùng phòng thoại với bot trước nhé.');
+        const ok=await labels.update(msg.guildId,mode==='on'?room:null,manager.get(msg.guildId),mode==='on');
+        return reply(ok?(mode==='on'?'✅ Bật tên bài trong phòng này đến khi bot rời hoặc khởi động lại.':'Đã tắt trạng thái nhạc.'):'Đang cập nhật, thử lại sau.');
+      }catch(e){return reply(`Discord không cho cập nhật. Kiểm tra quyền hoặc tính năng được hỗ trợ. Mã: ${e.code??'không rõ'}`)}
+    }
     if(command==='smartpause'){
       const id=msg.guildId,mode=query.trim().toLowerCase();
       if(!mode||mode==='status')return reply(`Tạm dừng khi phòng trống: ${music.rows.get(id)?.smartPause===false?'Tắt':'Bật'} · Chỉ áp dụng khi bật 24/7.`);
