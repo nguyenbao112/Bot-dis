@@ -1,3 +1,4 @@
+import {guardian} from './guardian.js';
 import {boards} from './board.js';
 import {guardYouTube,extractMs,interval} from './stability.js';
 import {lunaText} from "./icons.js";
@@ -143,6 +144,15 @@ function inspect(id,state){
     Promise.resolve(manager.destroy(id)).catch(e=>console.warn(e.message));
   }
 }
+const guardVoice=guardian({
+ active:p=>!closing && client.isReady() && sessions.get(p.guildId)?.keep && manager.get(p.guildId)===p,
+ room:p=>client.guilds.cache.get(p.guildId)?.members.me?.voice.channel
+});
+function watchVoice(p,conn,current){
+ const connection=conn??p.connection;
+ watch(p,connection,current);
+ guardVoice(p,connection);
+}
 function handleMute(p,muted){
   if(!p||closing)return;
   syncMute(p,muted,on=>{
@@ -154,6 +164,9 @@ function handleMute(p,muted){
 }
 client.on(Events.VoiceStateUpdate,(old,next)=>{
   const id=next.guild.id;
+  if(next.id===client.user?.id && old.channelId && !next.channelId && !closing && sessions.get(id)?.keep){
+    void persist(id,{voice:null});
+  }
   if(next.id===client.user?.id && old.channelId && !next.channelId)console.log(`[Voice] disconnected guild=${id} keep=${sessions.get(id)?.keep} closing=${closing}`);
   if(next.id===client.user?.id && next.channelId && (old.serverMute!==next.serverMute || old.channelId!==next.channelId))handleMute(manager.get(id),next.serverMute===true);
   if(sessions.has(id)) inspect(id,session(id));
@@ -267,7 +280,13 @@ manager.on('trackStart',async(p,t)=>{
 manager.on('trackEnd',p=>{closePanel(p.guildId);finish(p)});
 manager.on('queueEnd',p=>{
   const state=sessions.get(p.guildId);
-  if(state)state.idle=null;
+  if(state){
+    state.idle=null;
+    if(state.keep){
+      p.clearLeaveTimeout?.();
+      guardVoice(p,p.connection);
+    }
+  }
   console.log(`[Voice] queue-end guild=${p.guildId} keep=${state?.keep}`);
   closePanel(p.guildId);finish(p);
 });
@@ -316,7 +335,7 @@ async function restoreMusic(){
    const p=await manager.create(id,sessionOptions(id));
    const text=client.channels.cache.get(data.text);
    if(text?.guildId===id){p.textChannel=text;p.textChannelId=text.id}
-   watch(p,await p.connect(voice,{selfDeaf:true}),()=>manager.get(id));
+   watchVoice(p,await p.connect(voice,{selfDeaf:true}),()=>manager.get(id));
    await preferences(p,data);
    if(data.current && data.current.requestedBy){
     const ok=await p.play(data.current,data.current.requestedBy);
@@ -412,9 +431,11 @@ const loaded=install(client,async (msg,command,query) => {
         if(msg.author.id!==MUSIC_ADMIN_ID) return await reply('🔒 Chỉ Music Admin có thể bật/tắt 24/7.');
         state.keep=mode ? mode==='on' : !state.keep;
         state.empty=state.idle=null;
-        void persist(msg.guildId);
+        if(state.keep){player?.clearLeaveTimeout?.();guardVoice(player,player?.connection);}
+        const saved=await persist(msg.guildId);
+        if(!saved)return await reply(`⚠️ 24/7 đã ${state.keep?'bật':'tắt'} trong RAM, chưa lưu được vào PostgreSQL.`);
       }
-      return await reply(state.keep?'♾️ 24/7 bật · Không tự rời phòng.':'🌙 24/7 tắt · Rời khi trống 3 phút hoặc hết nhạc 5 phút.');
+      return await reply(state.keep?`♾️ 24/7 bật · ${msg.guild?.members.me?.voice.channelId?'Đang ở <#'+msg.guild.members.me.voice.channelId+'>':'Dùng /join để vào phòng.'}`:'🌙 24/7 tắt · Rời khi trống 3 phút hoặc hết nhạc 5 phút.');
     }
 
     const botRoom=msg.guild?.members.me?.voice.channelId;
@@ -444,7 +465,7 @@ const loaded=install(client,async (msg,command,query) => {
       try {
         const activePlayer = await getOrCreatePlayer();
         if (!activePlayer.connection) {
-          watch(activePlayer, await activePlayer.connect(voiceChannel, { selfDeaf: true }),()=>manager.get(msg.guildId));
+          watchVoice(activePlayer, await activePlayer.connect(voiceChannel, { selfDeaf: true }),()=>manager.get(msg.guildId));
         }
         session(msg.guildId);
         void persist(msg.guildId,{voice:voiceChannel.id});
@@ -502,7 +523,7 @@ const loaded=install(client,async (msg,command,query) => {
         try {
           activePlayer = await getOrCreatePlayer();
           if (!activePlayer.connection) {
-            watch(activePlayer, await activePlayer.connect(voiceChannel, { selfDeaf: true }),()=>manager.get(msg.guildId));
+            watchVoice(activePlayer, await activePlayer.connect(voiceChannel, { selfDeaf: true }),()=>manager.get(msg.guildId));
           }
           mark("connected");
         } catch (error) {
