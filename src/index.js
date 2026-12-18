@@ -1,3 +1,4 @@
+import {resumeSource,restoreTrack} from './restore.js';
 import {cancelSegment} from './segment.js';
 import {setStyle,voiceLabels} from './appearance.js';
 import {unattended,cooldown} from './smart.js';
@@ -101,7 +102,7 @@ const manager = new PlayerManager({
   plugins: [
     guardYouTube(new YouTubePlugin()),
     new SpotifyPlugin(),
-    new SoundCloudPlugin(),
+    resumeSource(new SoundCloudPlugin()),
     new TTSPlugin(),
     new InfinityPlugin(),
   ],
@@ -363,22 +364,28 @@ async function restoreMusic(){
  for(const [id,data] of music.rows){
   if(!client.guilds.cache.has(id)||manager.get(id))continue;
   audioSettings.set(id,data.audio||{});
-  if(data.board)await board.reset(id);
+  if(data.board)void board.reset(id);
   if(!data.keep)continue;
   session(id).keep=true;
   const voice=client.channels.cache.get(data.voice);
   if(!voice?.isVoiceBased()||voice.guildId!==id||!voice.joinable)continue;
   restoring.add(id);
+  const start=Date.now(),mark=stage=>console.log(`[Restore] ${id} ${stage} +${Date.now()-start}ms`);
   try{
    const p=await manager.create(id,sessionOptions(id));
    const text=client.channels.cache.get(data.text);
    if(text?.guildId===id){p.textChannel=text;p.textChannelId=text.id}
    watchVoice(p,await p.connect(voice,{selfDeaf:true}),()=>manager.get(id));
+   mark("voice-ready");
    await preferences(p,data);
    if(data.current && data.current.requestedBy){
-    const ok=await p.play(data.current,data.current.requestedBy);
-    if(ok && data.position>0 && !data.current.isLive && data.position<data.current.duration)await p.seek(data.position);
-    if(ok && data.paused)await p.pause();
+    await restoreTrack(p,data,mark);
+    if(!data.paused){
+     const timer=setInterval(()=>{
+      if(manager.get(id)!==p||p.currentTrack?.url!==data.current.url||Date.now()-start>180000)return clearInterval(timer);
+      if(p.currentResource?.playbackDuration>0){mark('audio-progress');clearInterval(timer)}
+     },500);timer.unref();
+    }
    }
    if(data.queue?.length){p.queue.addMultiple(data.queue);if(!data.current)await p.play(null)}
   }catch(e){console.warn('[DB] voice restore failed',e.name)}finally{restoring.delete(id);if(client.guilds.cache.get(id)?.members.me?.voice.serverMute)handleMute(manager.get(id),true)}
