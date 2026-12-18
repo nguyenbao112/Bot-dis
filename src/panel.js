@@ -49,7 +49,7 @@ export async function action(p,i,stop){
   if(key==='eq')return filter(p,i.values[0]);
   if(key==='up'||key==='down'){await p.setVolume(Math.max(0,Math.min(200,p.volume+(key==='up'?10:-10))));return;}
   if(key==='toggle')return (await (p.isPaused?p.resume():p.pause()))===false?'Không thể đổi trạng thái.':undefined;
-  if(key==='stop')return await stop()?'⏹️ Đã dừng nhạc.':'❌ Không thể dừng nhạc.';
+  if(key==='stop'){const result=await stop();return result==='summary'?undefined:result?'⏹️ Đã dừng nhạc.':'❌ Không thể dừng nhạc.';}
   if(key==='skip')return (await p[key]())===false?'Không thể thực hiện.':undefined;
   const arg=key==='loop'?{off:'track',track:'queue',queue:'off'}[p.queue.getLoopMode()]:key==='autoplay'?(p.autoPlay()?'off':'on'):'';
   return control(p,key,arg,id,true);

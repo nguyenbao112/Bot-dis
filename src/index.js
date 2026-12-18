@@ -189,6 +189,7 @@ function closePanel(id){
   panels.delete(id);
   clearInterval(state.timer);
   state.collector?.stop();
+  if(state.stopping)return;
   state.message?.delete().catch(()=>state.message.edit({embeds:[card('⏹️ Đã kết thúc')],components:[]}).catch(()=>{}));
 }
 manager.on('trackStart',async(p,t)=>{
@@ -219,7 +220,7 @@ manager.on('trackStart',async(p,t)=>{
       if(!acceptEvent(i.id))return;
       try{
         await i.deferUpdate();
-        const text=await enqueue(id,()=>valid()?action(p,i,()=>stopPlayback(p,panels,closePanel)):'Bảng đã hết hiệu lực.');
+        const text=await enqueue(id,()=>valid()?action(p,i,()=>stopPlayback(p,panels,closePanel,i.user.id,sessions.get(id)?.keep)):'Bảng đã hết hiệu lực.');
         if(text)await i.followUp({content:text,ephemeral:true,allowedMentions:{parse:[]}});
         await refresh();
       }catch(e){console.warn('Panel action:',e.message);if(i.deferred)await i.followUp({content:'Không thể thực hiện lúc này.',ephemeral:true}).catch(()=>{});}
@@ -493,7 +494,9 @@ install(client,async (msg,command,query) => {
       const check = checkRequesterPermission();
       if (!check.allowed) return await reply(check.reason);
 
-      if(!await stopPlayback(player,panels,closePanel))return await reply("❌ Không thể dừng nhạc.");
+      const stopped=await stopPlayback(player,panels,closePanel,msg.author.id,sessions.get(msg.guildId)?.keep);
+      if(!stopped)return await reply("❌ Không thể dừng nhạc.");
+      if(stopped==='summary'){if(msg.removeResponse)await msg.removeResponse().catch(()=>{});return;}
       return await reply("⏹️ Đã dừng nhạc.");
     }
 
