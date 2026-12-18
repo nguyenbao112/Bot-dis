@@ -1,5 +1,5 @@
 import {readFileSync} from 'node:fs';
-export const helpKeys='listen melody deck repeat list mixer voice crown'.split(' ');
+export const helpKeys='listen melody deck repeat list mixer voice crown heart eq find'.split(' ');
 const fallback={heart:'💜',yes:'✅',no:'❌',lock:'🔒',find:'🔎',mute:'🔇',signal:'📡',add:'🎶',exit:'👋',bin:'🗑️',moon:'🌙',listen:'🎧',melody:'🎵',deck:'⏯️',repeat:'⏱️',list:'📋',mixer:'🎛️',voice:'🔊',crown:'👑',prev:'⏮️',back:'⏪',play:'▶️',pause:'⏸️',forward:'⏩',skip:'⏭️',down:'🔉',up:'🔊',shuffle:'🔀',loop:'🔁',one:'🔂',stop:'⏹️',queue:'📋',autoplay:'📻',eq:'🎛️'};
 const icons=new Map();
 export const icon=k=>icons.get(k)??fallback[k];

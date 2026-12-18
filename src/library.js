@@ -22,6 +22,11 @@ export function library(pool){
    }
    const name=arg||'tim';
    if(!/^[\p{L}\p{N}_-]{1,24}$/u.test(name))return {text:'Tên danh sách: 1–24 chữ, số, _ hoặc -.'};
+   if(['all','mix'].includes(op)&&!rest.length){
+    const order=op==='mix'?'random()':'id DESC';
+    const rows=await run(`SELECT url FROM luna_library WHERE owner=$1 AND shelf=$2 ORDER BY ${order} LIMIT 50`,name);
+    return rows.length?{batch:rows.map(r=>r.url)}:{text:'Danh sách trống.'};
+   }
    if(op==='save'&&!rest.length){
     if(!/^https?:\/\/\S{1,2000}$/i.test(track?.url))return {text:'Không có bài đang phát với liên kết hợp lệ.'};
     const rows=await run('INSERT INTO luna_library(owner,shelf,url,title) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING RETURNING id',name,track.url,String(track.title||'Nhạc').slice(0,100));

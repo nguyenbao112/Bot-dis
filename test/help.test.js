@@ -4,7 +4,7 @@ import {guide} from '../src/help.js';
 import {commands} from '../src/hybrid.js';
 test('help frames all 32 slash commands and prefix examples',()=>{
  const names=[];
- for(let n=1;n<8;n++){
+ for(let n=1;n<9;n++){
    const {description}=guide('123',n).embeds[0].toJSON();
    const entries=[...description.matchAll(/^`\/(\w+)`(?:  ·  `B\.[^`]+`)?$/gm)];
    assert(entries.length>0 && entries.length<=5);
@@ -13,4 +13,9 @@ test('help frames all 32 slash commands and prefix examples',()=>{
  assert.deepEqual(names.sort(),commands.map(c=>c.name).sort());
 });
 import {syncIcons,helpKeys} from '../src/icons.js';
-test('8 unique Luna menu icons',async()=>{let id=123456789101112131n;await syncIcons({fetch:async()=>[],create:async()=>({id:String(id++)})});const options=guide('123').components[0].toJSON().components[0].options;assert.deepEqual(options.map(o=>o.emoji.name),helpKeys.map(k=>'bd_luna_'+k));assert.equal(new Set(options.map(o=>o.emoji.id)).size,8)});
+test('11 unique Luna menu icons',async()=>{let id=123456789101112131n;await syncIcons({fetch:async()=>[],create:async()=>({id:String(id++)})});const options=guide('123').components[0].toJSON().components[0].options;assert.deepEqual(options.map(o=>o.emoji.name),helpKeys.map(k=>'bd_luna_'+k));assert.equal(new Set(options.map(o=>o.emoji.id)).size,11)});
+test('all help topics are discoverable on mobile',()=>{
+ const menu=guide('1').components[0].toJSON().components[0];
+ for(const o of menu.options){assert.ok(o.description.length<=100);assert.ok(guide('1',+o.value).embeds[0].toJSON().description.length<1500)}
+ assert.match(guide('1',8).embeds[0].data.description,/Phát ngẫu nhiên/);
+});

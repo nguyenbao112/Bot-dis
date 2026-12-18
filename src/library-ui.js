@@ -6,6 +6,7 @@ export function libraryView(r){
  const nav=[button('list','Thư viện'),button('show tim','💜 Yêu thích'),button('save','Lưu bài đang phát',1)];
  if(r.shelves?.length)components.push(menu('show','Chọn playlist',r.shelves.slice(0,25).map(x=>({label:`${x.shelf} · ${x.n} bài`,value:x.shelf}))));
  if(r.songs?.length){
+  components.push(row(button('all '+r.name,'Phát tất cả',1),button('mix '+r.name,'Phát ngẫu nhiên')));
   const choices=r.songs.map((x,i)=>({label:`${i+1}. ${x.title}`.slice(0,98),value:String(x.id)}));
   components.push(menu('play','▶ Phát hoặc thêm vào hàng đợi',choices),menu('confirm','Xóa một bài…',choices));
  }

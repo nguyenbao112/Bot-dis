@@ -5,12 +5,12 @@ const pages=[
  ['🎵','Chọn bài',[
  ['play','p Nơi này có anh','Tìm theo tên hoặc dán link bài hát.'],
  ['soundcloud','sc Lạc trôi','Chỉ tìm trên SoundCloud.'],
- ['playnext','pn Lạc trôi','Đặt một bài ngay sau bài đang phát.'],
+ ['playnext','pn Lạc trôi','Đưa bài lên đầu hàng chờ. Chỉ người yêu cầu bài hiện tại hoặc Music Admin.'],
  ['nowplaying','np','Xem bài hiện tại và thời gian đã phát.']]],
  ['⏯️','Điều khiển phát nhạc',[
  ['pause','pause','Tạm dừng, giữ nguyên vị trí.'],['resume','resume','Nghe tiếp từ chỗ đã dừng.'],['skip','s','Bỏ qua bài hiện tại.'],['previous','prev','Quay lại bài vừa nghe.'],['stop','stop','Dừng phát và xóa hàng đợi.']]],
- ['⏱️','Tua và lặp bài',[
- ['library','library','Thư viện riêng: save chill, show chill, play 12, remove 12.'],['seek','seek 1:30','Tua đến phút 1 giây 30. Không dùng cho livestream.'],['replay','replay','Phát lại bài này từ đầu một lần.'],['loop','loop track','Lặp bài (track), cả danh sách (queue) hoặc tắt (off).'],['autoplay','autoplay on','Tìm bài liên quan khi hết hàng đợi. Dùng off để tắt.']]],
+ ['⏱️','Tua, lặp và tự phát',[
+ ['seek','seek 1:30','Tua đến phút 1 giây 30. Không dùng cho livestream.'],['replay','replay','Phát lại bài này từ đầu một lần.'],['loop','loop track','Lặp bài (track), cả danh sách (queue) hoặc tắt (off).'],['autoplay','autoplay on','Tìm bài liên quan khi hết hàng đợi. Dùng off để tắt.']]],
  ['📋','Quản lý hàng đợi',[
  ['queue','q','Xem tối đa 10 bài sắp phát.'],['remove','remove 3','Xóa bài số 3 trong hàng đợi.'],['shuffle','shuffle','Trộn thứ tự các bài đang chờ.'],['history','history','Xem tối đa 10 bài đã nghe trong phiên.'],['clear','clear','Xóa mọi bài chờ, giữ bài đang phát. Chỉ Admin.']]],
  ['🎛️','Âm lượng và hiệu ứng',[
@@ -18,13 +18,34 @@ const pages=[
  ['🔊','Phòng thoại và trợ giúp',[
  ['join','join','Gọi bot vào phòng thoại của bạn.'],['leave','leave','Cho bot rời phòng. Khi bật 24/7 chỉ Admin được dùng.'],['247','247 status','Xem chế độ ở lại phòng. Admin dùng on hoặc off để bật, tắt.'],['ping','ping','Kiểm tra độ trễ, CPU và RAM.'],['help','help','Mở lại hướng dẫn này.']]],
  ['⚙️','Thiết lập của Admin',[
- ['setup',null,'Chọn kênh nhận tên bài và đường dẫn trực tiếp.'],['settings',null,'Xem hoặc bật/tắt lệnh /, B. và yêu cầu nhạc trực tiếp.'],['normalize','normalize on','Cân bằng âm lượng giữa các bài.'],['crossfade','crossfade 3','Chuyển tiếp trong 3 giây. Chọn 1–8 giây hoặc off.'],['gapless','gapless on','Tải trước bài tiếp theo để giảm khoảng lặng.']]]
+ ['setup',null,'Chọn kênh nhận tên bài và đường dẫn trực tiếp.'],['settings',null,'Xem hoặc bật/tắt lệnh /, B. và yêu cầu nhạc trực tiếp.'],['normalize','normalize on','Cân bằng âm lượng giữa các bài.'],['crossfade','crossfade 3','Chuyển tiếp trong 3 giây. Chọn 1–8 giây hoặc off.'],['gapless','gapless on','Tải trước bài tiếp theo để giảm khoảng lặng.']]],
+ ['💜','Lưu và nghe lại nhạc',[
+ ['library','library','Dùng `/library` để mở bảng riêng. `B.library` gửi danh sách qua tin nhắn riêng.']]],
+ ['🎛️','Các nút trên bảng nhạc',[]],
+ ['🔎','Khi bot không hoạt động',[]]
 ];
+const hints=[
+ 'Phát bài đầu tiên trong 3 bước','Tìm theo tên, link hoặc SoundCloud','Tạm dừng, nghe tiếp, bỏ bài hoặc dừng hẳn',
+ 'Tua đến 1:30, lặp một bài hoặc cả danh sách','Xem bài tiếp theo, trộn, xóa hoặc xem lịch sử',
+ 'Chỉnh âm lượng, tăng bass, bỏ hiệu ứng','Gọi bot, cho bot rời hoặc kiểm tra 24/7','Chọn kênh nhạc, cố định bảng và chỉnh âm thanh',
+ 'Bấm tim, tạo playlist, phát tất cả hoặc trộn','Xem ý nghĩa từng hàng nút và ai được bấm','Không nghe tiếng, bị khóa nút, bot rời phòng'];
+const tips={
+ 2:'**Muốn nghe tiếp sau đó?** Chọn Tạm dừng. Dừng hẳn sẽ xóa cả hàng chờ.',
+ 3:'**Nghe mãi một bài:** `B.loop track`\n**Lặp cả hàng chờ:** `B.loop queue`\n**Hết nhạc thì im:** `B.loop off` rồi `B.autoplay off`.',
+ 4:'Hàng chờ dùng chung trong phòng. Xóa ở đây không xóa bài đã lưu trong thư viện.',
+ 5:'Muốn nghe âm thanh gốc? Gõ `B.filter original`.',
+ 6:'**Giữ bot trong phòng:** Music Admin dùng `B.247 on`. Tắt bằng `B.247 off`. Khi tắt, bot rời sau 3 phút phòng trống hoặc 5 phút hết nhạc.',
+ 8:'**1 · Lưu bài**\nNhấn 💜 dưới bài đang phát. Ai cũng lưu được, không cần là người chọn bài.\n\n**2 · Nghe lại**\nVào phòng thoại → mở `/library` → **💜 Yêu thích** → chọn bài. Nếu đang có nhạc, bài mới sẽ vào hàng chờ.\n\n**3 · Tạo danh sách riêng**\nKhi đang nghe, gõ `B.library save chill`. Thay `chill` bằng tên bạn muốn, không có dấu cách. Lần đầu lưu sẽ tự tạo danh sách.\n\n**4 · Nghe cả danh sách**\nMở `/library` → chọn **chill** → **Phát tất cả** hoặc **Phát ngẫu nhiên**. Tối đa 50 bài mỗi lần.\n\n**Xóa bài:** mở danh sách → **Xóa một bài** → chọn bài → xác nhận.',
+ 9:'**Hàng 1 · Phát nhạc**\nBài trước → Lùi 10 giây → Tạm dừng / nghe tiếp → Tới 10 giây → Bỏ bài.\n\n**Hàng 2 · Âm lượng và thứ tự**\nGiảm âm → Tăng âm → Trộn hàng chờ → Lặp → Dừng và xóa hàng chờ.\n\n**Hàng 3 · Xem và lưu**\nHàng đợi → Tự phát bài liên quan → Menu hướng dẫn → 💜 lưu bài riêng.\n\n**Chọn màu âm** là nơi đổi hiệu ứng. Chọn Original để trở về âm gốc.\n\nBạn có thể xem hàng đợi, mở Menu và lưu bài. Các nút điều khiển cần người yêu cầu bài trong phòng hoặc Music Admin.',
+ 10:'**Gửi tên bài mà bot im lặng?**\nVào phòng thoại rồi thử `/play`. Chỉ kênh được thiết lập mới nhận tên bài trực tiếp.\n\n**Không nghe tiếng?**\nKiểm tra âm lượng Discord, quyền Nói và xem bot có bị tắt mic trên máy chủ không. Nếu đang tạm dừng, thử `/resume`.\n\n**Thấy ổ khóa?**\nVào cùng phòng với bot. Nhờ người đã chọn bài hoặc Music Admin điều khiển.\n\n**Bot rời khi hết bài?**\nGõ `B.247 status`. Nếu bot rời ngay, báo Music Admin kèm giờ xảy ra để kiểm tra log.\n\n**Không nhận được tin riêng?**\nDùng `/library` thay cho `B.library`.'
+};
 export function guide(owner,index=0){
  const [emoji,title,items]=pages[index]??pages[0];
  const embed=new EmbedBuilder().setColor(0xb39aff).setAuthor({name:'LUNA   /   TRỢ GIÚP'}).setTitle(`${emoji}  ${title}`);
- if(!items.length)embed.setDescription('**1.** Vào một phòng thoại.\n**2.** Gõ `/play`, chọn lệnh rồi điền tên bài hoặc link vào `bai_hat`.\n**3.** Nhấn Gửi. Dùng các nút dưới bài hát để điều khiển.')
-   .addFields({name:'Cách nhanh',value:'`B.p Nơi này có anh`\nTrong kênh yêu cầu nhạc đã bật, bạn chỉ cần gửi tên bài hoặc link.'});
+ if(index===0)embed.setDescription('**1.** Vào phòng thoại cùng bạn bè.\n**2.** Gõ `B.p Nơi này có anh` rồi gửi.\n**3.** Nhấn 💜 dưới bài hát để lưu. Mở `/library` để nghe lại.')
+   .addFields({name:'Thích dùng lệnh / hơn?',value:'Gõ `/play` → chọn lệnh → điền tên bài hoặc link vào `bai_hat` → gửi. Chỉ cần dùng **một** trong hai cách.'},
+   {name:'Bạn muốn làm gì tiếp?',value:'Chọn mục bên dưới để xem cách dùng nút, tạo playlist hoặc xử lý lỗi.'});
+ else if(!items.length)embed.setDescription(tips[index]||tips[10]);
  else {
    if(index===7)embed.setDescription('`B.panel on` hoặc `B.panel off`: bật/tắt bảng cố định khi nhạc đã dừng.\nBa cài đặt âm thanh cuối áp dụng khi tạo trình phát mới. Dùng `off` để tắt.');
    else if([2,3,5].includes(index))embed.setDescription('Quyền điều khiển: người yêu cầu bài hoặc Music Admin.');
@@ -32,10 +53,10 @@ export function guide(owner,index=0){
      const slash='`/'+cmd+'`';
      return (example ? slash+'  ·  `B.'+example+'`' : slash)+'\n'+description;
    });
-   embed.setDescription([embed.data.description,...blocks].filter(Boolean).join('\n\n'));
+   embed.setDescription([tips[index],embed.data.description,...blocks].filter(Boolean).join('\n\n'));
  }
- embed.setFooter({text:'Chọn mục bên dưới để đổi trang'});
- const menu=new StringSelectMenuBuilder().setCustomId(`luna_help:${owner}`).setPlaceholder('Chọn mục hướng dẫn').addOptions(pages.map(([,label],n)=>({emoji:icon(helpKeys[n]),label,value:String(n),default:n===index})));
+ embed.setFooter({text:'Chọn một mục bên dưới • Không cần nhớ hết lệnh'});
+ const menu=new StringSelectMenuBuilder().setCustomId(`luna_help:${owner}`).setPlaceholder('Bạn muốn làm gì?').addOptions(pages.map(([,label],n)=>({emoji:icon(helpKeys[n]),description:hints[n],label,value:String(n),default:n===index})));
  return {embeds:[embed],components:[new ActionRowBuilder().addComponents(menu)]};
 }
 export function installGuide(client){

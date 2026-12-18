@@ -33,7 +33,7 @@ export async function searchMusic(player,query,id,scOnly=false){
   }
   return player.search(query,id);
 }
-export async function request(player,query,id,single=false,scOnly=false){
+export async function request(player,query,id,single=false,scOnly=false,valid=()=>true){
   const result=await searchMusic(player,query,id,scOnly);
   if(!result?.tracks?.length) throw Error('No tracks');
   if(single && result.playlist)return {playlistRejected:true};
@@ -44,6 +44,7 @@ export async function request(player,query,id,single=false,scOnly=false){
     if(!queue.some(t=>same(track,t)) && !tracks.some(t=>same(track,t))) tracks.push(track);
   }
   if(!tracks.length) return {duplicate:true};
+  if(!valid())return {cancelled:true};
   const played=await player.play(result.playlist?{...result,tracks}:tracks[0],id);
   if(!played) throw Error('Playback rejected');
   return result.playlist?{tracks}:{track:tracks[0]};

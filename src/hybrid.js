@@ -90,7 +90,7 @@ export function install(client,run,pool=null){
     try{
       const cfg={...config(i.guildId)};
       if(!admin&&!cfg.slash)return await i.reply({content:'Lệnh / đang tắt. Dùng B.help.',flags:MessageFlags.Ephemeral});
-      if(lib&&!action.startsWith('play '))await i.deferUpdate();
+      if(lib&&!/^(play|all|mix) /.test(action))await i.deferUpdate();
       else await i.deferReply(admin||['help','ping','library'].includes(c)?{flags:MessageFlags.Ephemeral}:{});
       if(admin){
         if(i.user.id!==MUSIC_ADMIN_ID)return await i.editReply(lunaText('🔒 Chỉ Music Admin có thể cấu hình.'));

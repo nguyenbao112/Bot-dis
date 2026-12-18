@@ -50,6 +50,7 @@ import { InfinityPlugin } from "@ziplayer/infinity";
 
 const acceptEvent = eventGuard();
 const enqueue = guildQueue();
+const batches=new Map();
 const denied = "🔒 Chỉ người yêu cầu bài hiện tại hoặc quản trị viên nhạc mới được điều khiển.";
 
 const TOKEN = process.env.DISCORD_TOKEN || process.env.TOKEN;
@@ -374,6 +375,7 @@ function finish(p){
  },1800);
 }
 async function stopMusic(p,user){
+ batches.delete(p.guildId);
  const id=p.guildId,last=liveTracks.get(id);if(last)last.stopping=true;
  try{const result=await stopPlayback(p,panels,closePanel,user,sessions.get(id)?.keep);
  if(result){if(liveTracks.get(id)===last)liveTracks.delete(id);void persist(id,{current:null,queue:[],position:0,paused:false})}
@@ -394,15 +396,17 @@ const loaded=install(client,async (msg,command,query) => {
       return expire(sent,command,typeof value==='string'?value:'',msg.removeResponse);
     };
     if (closing || !acceptEvent(msg.id)) return;
+    let batch;
     if(command==='library'){
       const result=await shelf(msg.author.id,query,manager.get(msg.guildId)?.currentTrack);
-      if(!result.url){
+      batch=result.batch;
+      if(!result.url&&!batch){
         if(msg.privateLibrary)return await reply(libraryView(result));
         try{await msg.author.send({content:result.text,allowedMentions:{parse:[]}})}
         catch{return await reply('Không gửi được tin riêng. Dùng /library nhé.')}
         return await reply('💜 Đã gửi thư viện qua tin riêng.');
       }
-      command='play';query=result.url;
+      command='play';query=result.url??batch[0];
     }
     if(command==='panel'){
       if(msg.author.id!==MUSIC_ADMIN_ID)return await reply(denied);
@@ -500,6 +504,7 @@ const loaded=install(client,async (msg,command,query) => {
       closePanel(msg.guildId);
       liveTracks.delete(msg.guildId);
       void persist(msg.guildId,{keep:false,voice:null,current:null,queue:[],paused:false,position:0});
+      batches.delete(msg.guildId);
       sessions.delete(msg.guildId);
       await manager.destroy(msg.guildId);
       return await reply("👋 Bot đã rời phòng voice.");
@@ -530,6 +535,33 @@ const loaded=install(client,async (msg,command,query) => {
           console.warn("Update failed:", error.message);
         }
       };
+      if(batch){
+        const id=msg.guildId, token={}, state=session(id), deadline=Date.now()+600000;
+        if(batches.has(id))return update({content:'Đang thêm một danh sách khác. Vui lòng đợi.'});
+        batches.set(id,token);state.busy++;
+        let added=0;
+        try{
+          for(const url of batch){
+            if(batches.get(id)!==token||closing||Date.now()>deadline)break;
+            const proceed=await enqueue(id,async()=>{
+              const room=msg.guild.members.me?.voice.channelId;
+              if(batches.get(id)!==token||closing||msg.member.voice.channelId!==voiceChannel.id||(room&&room!==voiceChannel.id))return false;
+              player=manager.get(id);
+              const active=await getOrCreatePlayer();
+              if(active.upcomingTracks.length>=100)return false;
+              if(!active.connection)watchVoice(active,await active.connect(voiceChannel,{selfDeaf:true}),()=>manager.get(id));
+              try{
+                const result=await request(active,url,msg.author.id,true,false,()=>batches.get(id)===token&&!closing&&manager.get(id)===active);
+                if(result.track)added++;
+              }catch(e){console.warn('[Library] skipped',e.name)}
+              return true;
+            });
+            if(!proceed)break;
+          }
+          return await update({content:`🎶 Đã thêm ${added}/${batch.length} bài. Tối đa 50 bài mỗi lần; bỏ qua bài trùng hoặc không tải được.`});
+        }catch{return await update({content:`Không thể tiếp tục. Đã thêm ${added} bài.`})}
+        finally{state.busy--;if(batches.get(id)===token)batches.delete(id)}
+      }
       const resolved = resolveUrl(query.trim()).then(value => {
         mark("query-ready");
         return value;
@@ -588,6 +620,7 @@ const loaded=install(client,async (msg,command,query) => {
       try {
         const result=await enqueue(msg.guildId,()=>{
           const room=msg.guild.members.me?.voice.channelId;
+          if(command==='clear'&&msg.author.id===MUSIC_ADMIN_ID)batches.delete(msg.guildId);
           return control(manager.get(msg.guildId),command,query,msg.author.id,Boolean(room && room===msg.member?.voice.channelId));
         });
         return await reply(result);

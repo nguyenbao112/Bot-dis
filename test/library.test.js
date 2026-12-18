@@ -14,7 +14,12 @@ test('invalid save and missing database',async()=>{
 import {libraryView} from '../src/library-ui.js';
 test('private library pages, selection and confirmation',()=>{
  const ui=libraryView({text:'abc',songs:[{title:'Song',id:'23'}],page:2,name:'test',more:true});
- assert.equal(ui.components[0].components[0].options[0].value,'23');
- assert.equal(ui.components[2].components.length,5);
+ assert.equal(ui.components[1].components[0].options[0].value,'23');
+ assert.equal(ui.components[3].components.length,5);
  assert.equal(libraryView({text:'?',confirm:'23'}).components[0].components[0].custom_id,'lib:remove 23');
+});
+test('playlist scoped to user, limited and optionally shuffled',async()=>{
+ const calls=[];const fn=library({query:async(q,args)=>{if(args)calls.push([q,args]);return {rows:[{url:'https://example.org'}]}}});
+ for(const op of ['all','mix'])assert.deepEqual((await fn('me',op+' chill')).batch,['https://example.org']);
+ assert.deepEqual(calls[0][1],['me','chill']);assert.match(calls[0][0],/id DESC LIMIT 50/);assert.match(calls[1][0],/random\(\) LIMIT 50/);
 });
