@@ -15,10 +15,32 @@ export function configure(cfg,cmd,arg){
   }
   return '✅ Đã cập nhật. Áp dụng khi tạo trình phát mới.';
 }
+const switching=new WeakSet();
 export async function filter(p,name){
   if(!presets.has(name))return '❌ B.filter clarity | bass | lofi | nightcore | vaporwave | 8d | karaoke | original';
   const target=presets.get(name), f=p.filter;
+  if(switching.has(p))return 'Đang đổi hiệu ứng, chờ một chút nhé.';
   if(target && f.hasFilter(target))return `🎛️ Đang dùng ${name}.`;
+  if(!target&&!f.getFilterString())return '🎛️ Đang dùng âm thanh gốc.';
+  if(p.currentTrack){
+    // ZiPlayer 1.0.5 clearFilters/applyFilter each force a restart at zero.
+    // Stage one preset and refresh once using the current millisecond offset.
+    if(p.currentTrack.isLive)return '❌ Không đổi hiệu ứng giữa livestream.';
+    const ms=p.getTime().current;
+    if(!Number.isFinite(ms)||ms<0||!Array.isArray(f.activeFilters)||typeof p.refreshPlayerResource!=='function')return '❌ Không thể giữ vị trí bài này.';
+    const preset=target&&f.getAvailableFilters?.().find(x=>x.name===target);
+    if(target&&!preset)return '❌ Hiệu ứng chưa được hỗ trợ.';
+    const old=f.activeFilters,next=target?[preset]:[];
+    switching.add(p);
+    try{
+      f.activeFilters=next;
+      if(!await p.refreshPlayerResource(Math.floor(ms)))throw Error('Refresh failed');
+      return `🎛️ Âm thanh: **${name}**`;
+    }catch{
+      if(f.activeFilters===next)f.activeFilters=old;
+      return '❌ Không thể đổi hiệu ứng ở vị trí hiện tại.';
+    }finally{switching.delete(p)}
+  }
   if(f.getFilterString() && !await f.clearFilters())return '❌ Không thể gỡ bộ lọc cũ.';
   if(target && !await f.applyFilter(target))return '❌ Không thể áp dụng bộ lọc.';
   return `🎛️ Âm thanh: **${name}**`;

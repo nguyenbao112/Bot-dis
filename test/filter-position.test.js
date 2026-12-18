@@ -1,0 +1,4 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {filter} from '../src/audio.js';
+function setup(){const calls=[];const f={activeFilters:[],getAvailableFilters:()=>[{name:'bassboost'},{name:'lofi'}],hasFilter:n=>f.activeFilters.some(x=>x.name===n),getFilterString:()=>f.activeFilters.length};return {calls,filter:f,currentTrack:{},getTime:()=>({current:83400}),refreshPlayerResource(ms){calls.push(ms);return true}}}
+test('enable, replace, reset at 1:23.4; matching effect is noop',async()=>{const p=setup();for(const n of ['bass','bass','lofi','original'])await filter(p,n);assert.deepEqual(p.calls,[83400,83400,83400]);assert.deepEqual(p.filter.activeFilters,[])});
+test('rollback and live guard',async()=>{const p=setup();p.refreshPlayerResource=()=>false;assert.match(await filter(p,'bass'),/❌/);assert.deepEqual(p.filter.activeFilters,[]);p.currentTrack.isLive=true;assert.match(await filter(p,'bass'),/livestream/)});
