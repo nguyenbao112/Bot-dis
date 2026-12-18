@@ -35,7 +35,7 @@ export function panel(p,t,user,keep){
     row([['queue','queue',2,false,`Hàng đợi · ${q.length}`],['autoplay','autoplay',p.autoPlay()?3:2,false,'Tự phát'],['info','eq',2,false,'Menu']]),
     new ActionRowBuilder().addComponents(menu)]};
 }
-export async function action(p,i){
+export async function action(p,i,stop){
   const id=i.user.id, key=i.customId;
   if(key==='queue')return p.upcomingTracks.slice(0,10).map((t,n)=>`${n+1}. ${String(t.title).slice(0,120)}`).join('\n')||'Chưa có bài chờ.';
   if(key==='info')return '**Luna  ·  Điều khiển**\nHàng 1: Bài trước · Lùi 10 giây · Phát/Tạm dừng · Tới 10 giây · Bài kế\nHàng 2: Giảm âm · Tăng âm · Trộn · Lặp · Dừng\nDùng `/seek` để chọn mốc hoặc `/help` để xem thêm.';
@@ -49,7 +49,8 @@ export async function action(p,i){
   if(key==='eq')return filter(p,i.values[0]);
   if(key==='up'||key==='down'){await p.setVolume(Math.max(0,Math.min(200,p.volume+(key==='up'?10:-10))));return;}
   if(key==='toggle')return (await (p.isPaused?p.resume():p.pause()))===false?'Không thể đổi trạng thái.':undefined;
-  if(key==='skip'||key==='stop')return (await p[key]())===false?'Không thể thực hiện.':undefined;
+  if(key==='stop')return await stop()?'⏹️ Đã dừng nhạc.':'❌ Không thể dừng nhạc.';
+  if(key==='skip')return (await p[key]())===false?'Không thể thực hiện.':undefined;
   const arg=key==='loop'?{off:'track',track:'queue',queue:'off'}[p.queue.getLoopMode()]:key==='autoplay'?(p.autoPlay()?'off':'on'):'';
   return control(p,key,arg,id,true);
 }

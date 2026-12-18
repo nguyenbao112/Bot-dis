@@ -1,3 +1,4 @@
+import {stopPlayback} from "./stop.js";
 import {guide,installGuide} from "./help.js";
 import {syncIcons} from "./icons.js";
 import {cleanup} from "./cleanup.js";
@@ -188,7 +189,7 @@ function closePanel(id){
   panels.delete(id);
   clearInterval(state.timer);
   state.collector?.stop();
-  state.message?.delete().catch(()=>state.message.edit({components:[]}).catch(()=>{}));
+  state.message?.delete().catch(()=>state.message.edit({embeds:[card('⏹️ Đã kết thúc')],components:[]}).catch(()=>{}));
 }
 manager.on('trackStart',async(p,t)=>{
   const id=p.guildId, channel=p.textChannel||client.channels.cache.get(p.textChannelId);
@@ -218,7 +219,7 @@ manager.on('trackStart',async(p,t)=>{
       if(!acceptEvent(i.id))return;
       try{
         await i.deferUpdate();
-        const text=await enqueue(id,()=>valid()?action(p,i):'Bảng đã hết hiệu lực.');
+        const text=await enqueue(id,()=>valid()?action(p,i,()=>stopPlayback(p,panels,closePanel)):'Bảng đã hết hiệu lực.');
         if(text)await i.followUp({content:text,ephemeral:true,allowedMentions:{parse:[]}});
         await refresh();
       }catch(e){console.warn('Panel action:',e.message);if(i.deferred)await i.followUp({content:'Không thể thực hiện lúc này.',ephemeral:true}).catch(()=>{});}
@@ -492,7 +493,7 @@ install(client,async (msg,command,query) => {
       const check = checkRequesterPermission();
       if (!check.allowed) return await reply(check.reason);
 
-      await player.stop();
+      if(!await stopPlayback(player,panels,closePanel))return await reply("❌ Không thể dừng nhạc.");
       return await reply("⏹️ Đã dừng nhạc.");
     }
 
