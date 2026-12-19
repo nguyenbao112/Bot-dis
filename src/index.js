@@ -1,3 +1,4 @@
+import {roomRequests,roomBlock,followRoom,RoomError} from './room.js';
 import {paceEncoder} from './opus-batch.js';
 import {connectSaved,errorTag,handoff,savedRoom} from './handoff.js';
 import {resumeSource,restoreTrack} from './restore.js';
@@ -602,7 +603,10 @@ const loaded=install(client,async (msg,command,query) => {
     const botRoom=msg.guild?.members.me?.voice.channelId;
     if(command==='leave' && sessions.get(msg.guildId)?.keep && msg.author.id!==MUSIC_ADMIN_ID)
       return await reply('🔒 Chỉ Music Admin có thể cho bot rời phòng khi bật 24/7.');
-    if(botRoom && botRoom!==voiceChannel?.id && msg.author.id!==MUSIC_ADMIN_ID &&
+    if(roomRequests.has(command)&&voiceChannel){
+      const reason=roomBlock(player,botRoom,voiceChannel.id,sessions.get(msg.guildId)?.keep);
+      if(reason)return reply(reason);
+    }else if(botRoom && botRoom!==voiceChannel?.id && msg.author.id!==MUSIC_ADMIN_ID &&
         !['q','queue','np','nowplaying','history'].includes(command))
       return await reply('🔒 Hãy vào cùng phòng thoại với bot.');
     if (["leave", "volume", "vol", "clarity", "filter"].includes(command) &&
@@ -615,11 +619,22 @@ const loaded=install(client,async (msg,command,query) => {
         player = await manager.create(msg.guildId,sessionOptions(msg.guildId));
         await preferences(player,music.rows.get(msg.guildId));
       }
+      const id=msg.guildId;
+      const read=()=>({caller:msg.member.voice.channelId,room:msg.guild.members.me?.voice.channelId,
+        keep:sessions.get(id)?.keep,valid:!closing&&!restoring.has(id)&&manager.get(id)===player});
+      const before=read().room;
+      await followRoom(player,voiceChannel,read,conn=>watchVoice(player,conn,()=>manager.get(id)));
+      if(before!==voiceChannel.id){
+        const state=session(id);state.empty=state.idle=null;delete state.vacant;state.failedJoin=false;
+        if(state.keep&&command!=='join')void persist(id,{voice:voiceChannel.id});
+        syncLabel(id,true);
+      }
       player.textChannel = msg.channel;
       player.textChannelId = msg.channel.id;
       return player;
     };
 
+    const inRoom=()=>!closing&&manager.get(msg.guildId)===player&&msg.member.voice.channelId===voiceChannel.id&&msg.guild.members.me?.voice.channelId===voiceChannel.id;
     if(command==='search'){
       if(!voiceChannel)return reply('Vào phòng thoại trước khi chọn bài nhé.');
       const q=query.trim();
@@ -631,16 +646,16 @@ const loaded=install(client,async (msg,command,query) => {
     if (command === "join") {
       if (!voiceChannel) return await reply("❌ Bạn phải vào phòng voice trước.");
       try {
-        const activePlayer = await getOrCreatePlayer();
-        if (!activePlayer.connection) {
-          watchVoice(activePlayer, await activePlayer.connect(voiceChannel, { selfDeaf: true }),()=>manager.get(msg.guildId));
-        }
+        return await enqueue(msg.guildId,async()=>{
+        player=manager.get(msg.guildId);
+        await getOrCreatePlayer();
         session(msg.guildId).failedJoin=false;
         const stored=await persist(msg.guildId,{voice:msg.guild.members.me?.voice.channelId||voiceChannel.id});
         if(!stored&&session(msg.guildId).keep)return reply('Đã vào voice nhưng chưa lưu được phòng 24/7. Thử lại B.247 on.');
         return await reply(`📌 Đã vào **${voiceChannel.name}**`);
+        });
       } catch (error) {
-        return await reply("❌ Không thể vào voice.");
+        return await reply(error instanceof RoomError?error.message:"❌ Không thể vào voice.");
       }
     }
 
@@ -693,16 +708,12 @@ const loaded=install(client,async (msg,command,query) => {
             if(batches.get(id)!==token||closing||Date.now()>deadline)break;
             const proceed=await enqueue(id,async()=>{
               const room=msg.guild.members.me?.voice.channelId;
-              if(batches.get(id)!==token||closing||msg.member.voice.channelId!==voiceChannel.id||(room&&room!==voiceChannel.id))return false;
+              if(batches.get(id)!==token||closing||msg.member.voice.channelId!==voiceChannel.id||(added>0&&room!==voiceChannel.id))return false;
               player=manager.get(id);
               const active=await getOrCreatePlayer();
               if(active.upcomingTracks.length>=100)return false;
-              if(!active.connection){
-                watchVoice(active,await active.connect(voiceChannel,{selfDeaf:true}),()=>manager.get(id));
-                if(session(id).keep)void persist(id,{voice:voiceChannel.id});
-              }
               try{
-                const result=await request(active,url,msg.author.id,true,false,()=>batches.get(id)===token&&!closing&&manager.get(id)===active);
+                const result=await request(active,url,msg.author.id,true,false,()=>batches.get(id)===token&&inRoom());
                 if(result.track)added++;
               }catch(e){console.warn('[Library] skipped',e.name)}
               return true;
@@ -710,7 +721,7 @@ const loaded=install(client,async (msg,command,query) => {
             if(!proceed)break;
           }
           return await update({content:`🎶 Đã thêm ${added}/${batch.length} bài. Tối đa 50 bài mỗi lần; bỏ qua bài trùng hoặc không tải được.`});
-        }catch{return await update({content:`Không thể tiếp tục. Đã thêm ${added} bài.`})}
+        }catch(e){return await update({content:e instanceof RoomError?e.message:`Không thể tiếp tục. Đã thêm ${added} bài.`})}
         finally{state.busy--;if(batches.get(id)===token)batches.delete(id)}
       }
       const resolved = resolveUrl(query.trim()).then(value => {
@@ -724,21 +735,18 @@ const loaded=install(client,async (msg,command,query) => {
         let activePlayer;
         try {
           activePlayer = await getOrCreatePlayer();
-          if (!activePlayer.connection) {
-            watchVoice(activePlayer, await activePlayer.connect(voiceChannel, { selfDeaf: true }),()=>manager.get(msg.guildId));
-            if(session(msg.guildId).keep)void persist(msg.guildId,{voice:voiceChannel.id});
-          }
           mark("connected");
         } catch (error) {
           console.warn("Voice failed:", error.message);
-          return await update({ content: "❌ Không kết nối được voice." });
+          return await update({ content: error instanceof RoomError?error.message:"❌ Không kết nối được voice." });
         }
 
         try {
           const searchQuery=await resolved;
           const scOnly=command==='scplay'||command==='sc';
           if(nextSong && msg.author.id!==MUSIC_ADMIN_ID && (!canControl(activePlayer.currentTrack,msg.author.id) || msg.member.voice.channelId!==msg.guild.members.me?.voice.channelId))return await update({content:denied});
-          const result = await request(activePlayer, searchQuery, msg.author.id,nextSong,scOnly);
+          const result = await request(activePlayer, searchQuery, msg.author.id,nextSong,scOnly,inRoom);
+          if(result.cancelled)return update({content:"Phòng thoại đã thay đổi. Hãy gọi lại lệnh."});
           if(result.playlistRejected)return await update({content:'❌ B.pn chỉ nhận một bài.'});
           if(nextSong && result.track && await prioritize(activePlayer,result.track))return await update({content:`⏭️ Tiếp theo: **${result.track.title}**`});
           if (result.duplicate) return await update({ content: "🎧 Bài đã có trong hàng đợi hoặc đang phát." });
