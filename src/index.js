@@ -1,3 +1,4 @@
+import {protectVideo,youtubeId} from './youtube.js';
 import {voiceExit} from './voice-exit.js';
 import {roomRequests,roomBlock,followRoom,RoomError} from './room.js';
 import {paceEncoder} from './opus-batch.js';
@@ -104,11 +105,11 @@ const client = new Client({
 let lookup;
 const manager = new PlayerManager({
   plugins: [
-    guardYouTube(new YouTubePlugin()),
-    new SpotifyPlugin(),
-    resumeSource(new SoundCloudPlugin()),
-    new TTSPlugin(),
-    new InfinityPlugin(),
+    protectVideo(guardYouTube(new YouTubePlugin()),true),
+    protectVideo(new SpotifyPlugin()),
+    protectVideo(resumeSource(new SoundCloudPlugin())),
+    protectVideo(new TTSPlugin()),
+    protectVideo(new InfinityPlugin()),
   ],
   autoCleanup: false,
   leaveOnEmpty: false,
@@ -780,6 +781,7 @@ const loaded=install(client,async (msg,command,query) => {
 
           return;
         } catch (error) {
+          if(youtubeId(query)&&!['sc','scplay'].includes(command))return update({content:'❌ Không tải được đúng video YouTube. Mình không tự đổi sang bài khác. Thử lại sau hoặc dùng `B.sc tên bài`.'});
           console.error('PLAY ERROR',error?.code,String(error?.message??error).slice(0,180));
           return update({ content: "❌ Không tải được nguồn nhạc. Thử `/soundcloud` kèm tên bài thay vì link YouTube." });
         }

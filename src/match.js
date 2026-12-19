@@ -1,3 +1,4 @@
+import {youtubeId,exactVideo} from './youtube.js';
 const clean = s => String(s ?? '').toLowerCase().normalize('NFD').replace(/\p{M}/gu,'').replace(/đ/g,'d').replace(/[^\p{L}\p{N}]+/gu,' ').trim();
 const version = s => [...new Set(clean(s).match(/\b(remix|cover|live|lofi|nightcore|slowed|karaoke|instrumental|acoustic|sped up)\b/g) ?? [])].sort().join(' ');
 const title = t => clean(t.title).replace(/\b(official music video|official audio|official mv|lyrics|official video)\b/g,'').trim();
@@ -18,6 +19,8 @@ export function select(query, tracks){
   return tracks.slice(0,8).reduce((best,t)=>!best || score(t)>score(best)?t:best,null);
 }
 export async function searchMusic(player,query,id,scOnly=false){
+  const videoId=youtubeId(query);
+  if(videoId&&!scOnly)return exactVideo(player,videoId,id);
   const direct=/^(https?:\/\/|[a-z]+:)/i.test(query);
   if(scOnly || (!direct && process.env.SOUNDCLOUD_FIRST!=='off')){
     try{
