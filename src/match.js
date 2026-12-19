@@ -1,3 +1,4 @@
+import {loadMix} from './mix.js';
 import {youtubeId,exactVideo} from './youtube.js';
 const clean = s => String(s ?? '').toLowerCase().normalize('NFD').replace(/\p{M}/gu,'').replace(/đ/g,'d').replace(/[^\p{L}\p{N}]+/gu,' ').trim();
 const version = s => [...new Set(clean(s).match(/\b(remix|cover|live|lofi|nightcore|slowed|karaoke|instrumental|acoustic|sped up)\b/g) ?? [])].sort().join(' ');
@@ -36,8 +37,8 @@ export async function searchMusic(player,query,id,scOnly=false){
   }
   return player.search(query,id);
 }
-export async function request(player,query,id,single=false,scOnly=false,valid=()=>true){
-  const result=await searchMusic(player,query,id,scOnly);
+export async function request(player,query,id,single=false,scOnly=false,valid=()=>true,mix=null){
+  const result=mix?await loadMix(player,mix,id):await searchMusic(player,query,id,scOnly);
   if(!result?.tracks?.length) throw Error('No tracks');
   if(single && result.playlist)return {playlistRejected:true};
   const queue=[player.currentTrack,...(player.upcomingTracks??[])];
@@ -45,6 +46,11 @@ export async function request(player,query,id,single=false,scOnly=false,valid=()
   const tracks=[];
   for(const track of selected){
     if(!queue.some(t=>same(track,t)) && !tracks.some(t=>same(track,t))) tracks.push(track);
+  }
+  if(mix){
+    const slots=100-(player.upcomingTracks?.length||0);
+    if(slots<=0)return {full:true};
+    tracks.splice(slots);
   }
   if(!tracks.length) return {duplicate:true};
   if(!valid())return {cancelled:true};

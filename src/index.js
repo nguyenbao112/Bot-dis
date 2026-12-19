@@ -1,3 +1,4 @@
+import {mixSeed,chooseMix} from './mix.js';
 import {protectVideo,youtubeId} from './youtube.js';
 import {voiceExit} from './voice-exit.js';
 import {roomRequests,roomBlock,followRoom,RoomError} from './room.js';
@@ -693,6 +694,15 @@ const loaded=install(client,async (msg,command,query) => {
       if (!voiceChannel) return await reply("❌ Bạn phải vào phòng voice trước.");
       if (!query) return await reply("❌ Dùng: `B.play <tên bài/URL>` hoặc `B.sc <tên bài hát SoundCloud>`");
 
+      let mix=null;
+      const seed=!batch&&['play','p'].includes(command)&&mixSeed(query.trim());
+      if(seed){
+        const choice=await chooseMix(msg,seed);
+        if(!choice||closing)return;
+        if(msg.member.voice.channelId!==voiceChannel.id||restoring.has(msg.guildId))return reply('Phòng đã thay đổi hoặc bot đang khôi phục. Gửi lại link nhé.');
+        if(choice==='all')mix=seed;
+        query=`https://www.youtube.com/watch?v=${seed}`;
+      }
       const started = Date.now();
       const mark = stage => console.log(`[play ${msg.id}] ${stage} +${Date.now()-started}ms ws=${client.ws.ping}ms`);
       mark("received");
@@ -758,7 +768,8 @@ const loaded=install(client,async (msg,command,query) => {
           const searchQuery=await resolved;
           const scOnly=command==='scplay'||command==='sc';
           if(nextSong && msg.author.id!==MUSIC_ADMIN_ID && (!canControl(activePlayer.currentTrack,msg.author.id) || msg.member.voice.channelId!==msg.guild.members.me?.voice.channelId))return await update({content:denied});
-          const result = await request(activePlayer, searchQuery, msg.author.id,nextSong,scOnly,inRoom);
+          const result = await request(activePlayer, searchQuery, msg.author.id,nextSong,scOnly,inRoom,mix);
+          if(result.full)return update({content:"Hàng đợi đã đủ 100 bài."});
           if(result.cancelled)return update({content:"Phòng thoại đã thay đổi. Hãy gọi lại lệnh."});
           if(result.playlistRejected)return await update({content:'❌ B.pn chỉ nhận một bài.'});
           if(nextSong && result.track && await prioritize(activePlayer,result.track))return await update({content:`⏭️ Tiếp theo: **${result.track.title}**`});
@@ -767,7 +778,7 @@ const loaded=install(client,async (msg,command,query) => {
 
           if (result?.type === "PLAYLIST" || Array.isArray(result?.tracks)) {
             const count = result?.tracks?.length || 0;
-            await update({ content: `🎶 Đã thêm playlist **${count} bài** vào hàng đợi.` });
+            await update({ content: mix?`🎶 Đã thêm **${count} bài** từ YouTube Mix. Bỏ qua bài trùng, tối đa 100 bài chờ.`:`🎶 Đã thêm playlist **${count} bài** vào hàng đợi.` });
           } else {
             const addedTrack = result.track;
             const trackName = addedTrack?.title;
@@ -781,6 +792,7 @@ const loaded=install(client,async (msg,command,query) => {
 
           return;
         } catch (error) {
+          if(mix)return update({content:'❌ Không tải được Mix có đúng bài mở đầu. Gửi lại link và chọn Phát một bài nhé.'});
           if(youtubeId(query)&&!['sc','scplay'].includes(command))return update({content:'❌ Không tải được đúng video YouTube. Mình không tự đổi sang bài khác. Thử lại sau hoặc dùng `B.sc tên bài`.'});
           console.error('PLAY ERROR',error?.code,String(error?.message??error).slice(0,180));
           return update({ content: "❌ Không tải được nguồn nhạc. Thử `/soundcloud` kèm tên bài thay vì link YouTube." });
