@@ -1,3 +1,4 @@
+import {voiceExit} from './voice-exit.js';
 import {roomRequests,roomBlock,followRoom,RoomError} from './room.js';
 import {paceEncoder} from './opus-batch.js';
 import {connectSaved,errorTag,handoff,savedRoom} from './handoff.js';
@@ -132,7 +133,7 @@ const resolveUrl = linkCache(url => new Promise((resolve,reject)=>{
   req.on('error',reject);
 }));
 let closing=false;
-const sessions=new Map();
+const sessions=new Map(),exits=voiceExit();
 const audioMonitor=monitorAudio(sessions,manager,loop,()=>cpuPercent);
 function session(id){
   if(!sessions.has(id)) sessions.set(id,{keep:music.rows.get(id)?.keep===true,busy:0});
@@ -157,7 +158,7 @@ function inspect(id,state){
     cancelSegment(p);
     liveTracks.delete(id);
     void persist(id,{current:null,queue:[],voice:null,position:0});
-    sessions.delete(id);
+    exits.forget(id);sessions.delete(id);
     closePanel(id);
     Promise.resolve(manager.destroy(id)).catch(e=>console.warn(e.message));
   }
@@ -170,6 +171,7 @@ function watchVoice(p,conn,current){
  const connection=conn??p.connection;
  watch(p,connection,current);
  guardVoice(p,connection);
+ exits.ready(p.guildId,connection?.joinConfig?.channelId??client.guilds.cache.get(p.guildId)?.members.me?.voice.channelId);
  syncLabel(p.guildId,true);
 }
 function handleMute(p,muted,away=false){
@@ -187,6 +189,16 @@ function handleMute(p,muted,away=false){
 }
 client.on(Events.VoiceStateUpdate,(old,next)=>{
   const id=next.guild.id;
+  if(!closing&&next.id===client.user?.id&&old.channelId){
+    if(next.channelId)exits.ready(id,next.channelId);
+    else{
+      const p=manager.get(id);
+      const ch=p?.textChannel||liveTracks.get(id)?.channel||client.channels.cache.get(p?.textChannelId||music.rows.get(id)?.text);
+      exits.lost(id,old.channelId,()=>!closing&&client.isReady()&&client.guilds.cache.has(id)&&!next.guild.members.me?.voice.channelId,text=>{
+        if(ch?.send&&ch.guildId===id)void ch.send(notice(text)).then(m=>setTimeout(()=>m.delete().catch(()=>{}),20000).unref()).catch(e=>console.warn('[Voice] exit notice',e.code));
+      });
+    }
+  }
   if(next.id===client.user?.id && old.channelId && !next.channelId && !closing && sessions.get(id)?.keep){
     const state=sessions.get(id);
     const connection=manager.get(id)?.connection;
@@ -199,7 +211,7 @@ client.on(Events.VoiceStateUpdate,(old,next)=>{
   if(next.id===client.user?.id && old.channelId && !next.channelId)console.log(`[Voice] disconnected guild=${id} keep=${sessions.get(id)?.keep} closing=${closing}`);
   if(sessions.has(id)) inspect(id,session(id));
 });
-client.on(Events.GuildDelete,g=>{sessions.delete(g.id);audioSettings.delete(g.id);closePanel(g.id);});
+client.on(Events.GuildDelete,g=>{exits.forget(g.id);sessions.delete(g.id);audioSettings.delete(g.id);closePanel(g.id);});
 const labels=voiceLabels(client.rest,(id,channel)=>{
  if(!closing&&music.rows.get(id)?.statusRoom===channel)void music.save(id,{statusRoom:null});
 });
@@ -667,7 +679,7 @@ const loaded=install(client,async (msg,command,query) => {
       liveTracks.delete(msg.guildId);
       void persist(msg.guildId,{keep:false,voice:null,current:null,queue:[],paused:false,position:0});
       batches.delete(msg.guildId);
-      sessions.delete(msg.guildId);
+      exits.forget(msg.guildId);sessions.delete(msg.guildId);
       if(player)cancelSegment(player);
       await manager.destroy(msg.guildId);
       return await reply("👋 Bot đã rời phòng voice.");

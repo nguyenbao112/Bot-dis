@@ -1,0 +1,4 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {voiceExit} from '../src/voice-exit.js';
+function setup(){const timers=[],messages=[];const e=voiceExit({schedule:fn=>{timers.push(fn);return {unref(){}}}});return {e,messages,lost:(out=true)=>e.lost('g','1',()=>out,t=>messages.push(t)),flush:()=>timers.forEach(f=>f())}}
+test('unexpected removal notifies once with room and recovery command',()=>{const x=setup();x.e.ready('g','1');x.lost();x.lost();x.flush();assert.equal(x.messages.length,1);assert.match(x.messages[0],/<#1>.*\n.*\/join/)});
+test('leave, failed join, movement, shutdown and prompt rejoin are silent',()=>{for(const mode of ['leave','failed','move','closing','return']){const x=setup();if(mode!=='failed')x.e.ready('g','1');if(mode==='leave')x.e.forget('g');if(mode==='move')x.e.ready('g','2');x.lost(mode!=='closing');if(mode==='return')x.e.ready('g','1');x.flush();assert.equal(x.messages.length,0)}});
