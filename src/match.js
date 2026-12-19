@@ -20,6 +20,10 @@ export function select(query, tracks){
   return tracks.slice(0,8).reduce((best,t)=>!best || score(t)>score(best)?t:best,null);
 }
 export async function searchMusic(player,query,id,scOnly=false){
+  if(scOnly==='youtube'){
+    const r=await player.search(query,{requestedBy:id,plugin:'youtube',signal:AbortSignal.timeout(15000)});
+    return {tracks:(r?.tracks||[]).filter(t=>t.source==='youtube'&&youtubeId(t.url)&&(!t.id||t.id===youtubeId(t.url)))};
+  }
   const videoId=youtubeId(query);
   if(videoId&&!scOnly)return exactVideo(player,videoId,id);
   const direct=/^(https?:\/\/|[a-z]+:)/i.test(query);

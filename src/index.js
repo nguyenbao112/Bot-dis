@@ -1,3 +1,4 @@
+import {sources,route,sourceCommand,sourceChoice} from './source.js';
 import {mixSeed,chooseMix} from './mix.js';
 import {protectVideo,youtubeId} from './youtube.js';
 import {voiceExit} from './voice-exit.js';
@@ -377,6 +378,7 @@ manager.on("playerError", (player, error, track) => {
 
 installGuide(client);
 const settingsPool=await database(process.env.DATABASE_URL);
+const sourceStore=sources(settingsPool);
 const historyStore=personal(settingsPool);
 const shelf=library(settingsPool);
 const music=memory(settingsPool);
@@ -468,7 +470,7 @@ async function stopMusic(p,user){
 }
 const loaded=install(client,async (msg,command,query) => {
   try {
-    const musicCommands = [...controls,'style','voicestatus','smartpause','search','library','panel',
+    const musicCommands = [...controls,'source','yt','style','voicestatus','smartpause','search','library','panel',
       "normalize", "crossfade", "gapless", "playnext", "pn", "help", "h", "play", "p", "scplay", "sc", "pause", "resume",
       "skip", "s", "stop", "volume", "vol", "filter", "clarity",
       "queue", "q", "nowplaying", "np", "join", "leave", "247", "ping"
@@ -481,6 +483,12 @@ const loaded=install(client,async (msg,command,query) => {
       return expire(sent,command,typeof value==='string'?value:'',msg.removeResponse);
     };
     if (closing || !acceptEvent(msg.id)) return;
+    if(command==='source')return await sourceCommand(msg,sourceStore,query);
+    let sourceMode;
+    if(['yt','play','p','scplay','sc','pn','playnext'].includes(command)){
+      const parsed=route(command,query);query=parsed.q;sourceMode=parsed.mode;
+      if(['yt','scplay','sc'].includes(command))command='play';
+    }
     if(command==='style'||command==='voicestatus'){
       if(msg.author.id!==MUSIC_ADMIN_ID)return reply(denied);
       try{
@@ -694,6 +702,11 @@ const loaded=install(client,async (msg,command,query) => {
       if (!voiceChannel) return await reply("❌ Bạn phải vào phòng voice trước.");
       if (!query) return await reply("❌ Dùng: `B.play <tên bài/URL>` hoặc `B.sc <tên bài hát SoundCloud>`");
 
+      if(!sourceMode&&!batch&&!/^(?:https?:\/\/|spotify:)/i.test(query)){
+        sourceMode=await sourceChoice(msg,sourceStore);
+        if(!sourceMode||closing)return;
+        if(msg.member.voice.channelId!==voiceChannel.id||restoring.has(msg.guildId))return reply('Phòng đã thay đổi. Gửi lại yêu cầu nhé.');
+      }
       let mix=null;
       const seed=!batch&&['play','p'].includes(command)&&mixSeed(query.trim());
       if(seed){
@@ -766,7 +779,7 @@ const loaded=install(client,async (msg,command,query) => {
 
         try {
           const searchQuery=await resolved;
-          const scOnly=command==='scplay'||command==='sc';
+          const scOnly=sourceMode==='youtube'?'youtube':sourceMode==='soundcloud';
           if(nextSong && msg.author.id!==MUSIC_ADMIN_ID && (!canControl(activePlayer.currentTrack,msg.author.id) || msg.member.voice.channelId!==msg.guild.members.me?.voice.channelId))return await update({content:denied});
           const result = await request(activePlayer, searchQuery, msg.author.id,nextSong,scOnly,inRoom,mix);
           if(result.full)return update({content:"Hàng đợi đã đủ 100 bài."});
@@ -792,6 +805,7 @@ const loaded=install(client,async (msg,command,query) => {
 
           return;
         } catch (error) {
+          if(sourceMode==='youtube'||sourceMode==='soundcloud')return update({content:`❌ Không tải được bài từ ${sourceMode==='youtube'?'YouTube':'SoundCloud'}. Thử tên khác hoặc dùng /search.`});
           if(mix)return update({content:'❌ Không tải được Mix có đúng bài mở đầu. Gửi lại link và chọn Phát một bài nhé.'});
           if(youtubeId(query)&&!['sc','scplay'].includes(command))return update({content:'❌ Không tải được đúng video YouTube. Mình không tự đổi sang bài khác. Thử lại sau hoặc dùng `B.sc tên bài`.'});
           console.error('PLAY ERROR',error?.code,String(error?.message??error).slice(0,180));

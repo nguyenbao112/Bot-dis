@@ -23,6 +23,7 @@ export function protectVideo(plugin,primary=false){
  for(const key of primary?['getFallback']:['getFallback','getStream']){
   const original=plugin[key];if(typeof original!=='function')continue;
   plugin[key]=function(track,...args){
+   if(track?.source==='soundcloud'&&key==='getFallback')return Promise.resolve(null);
    if(track?.source==='youtube'&&youtubeId(track.url))return Promise.resolve(null);
    return original.call(this,track,...args);
   };

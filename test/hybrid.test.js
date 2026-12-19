@@ -11,7 +11,7 @@ test('prefix once',()=>assert.deepEqual(parseMessage(msg,cfg),['p','hello']));
 test('plain text + url',()=>{for(const content of ['nhạc chill','https://example.org/x'])assert.deepEqual(parseMessage({...msg,content},cfg),['play',content])});
 test('ignore other channels, bots and non-listeners',()=>{for(const patch of [{channelId:'4'},{author:{bot:true}},{member:null},{webhookId:'4'}])assert.equal(parseMessage({...msg,content:'abc',...patch},cfg),undefined)});
 test('disabled prefix never turns into song',()=>assert.equal(parseMessage(msg,{...cfg,prefix:false}),undefined));
-test('unique commands',()=>assert.equal(new Set(commands.map(x=>x.name)).size,38));
+test('unique commands',()=>assert.equal(new Set(commands.map(x=>x.name)).size,39));
 test('setup permission, slash 0 and routing',async()=>{
  const dir=mkdtempSync(tmpdir()+'/hybrid-');process.env.MUSIC_SETTINGS_PATH=dir+'/settings';
  try{const client=new EventEmitter(),calls=[];install(client,async(m,c,q)=>{calls.push([c,q]);await m.reply('ok')});const slash=client.listeners('interactionCreate')[0];
@@ -27,7 +27,7 @@ test('only remove guild copies, safe twice',async()=>{
  assert.equal(await removeDuplicates(global,api),1);assert.equal(await removeDuplicates(global,api),0);assert.deepEqual(local.map(x=>x.id),['b','c']);
 });
 test('retain local if globals missing',async()=>assert.rejects(removeDuplicates({fetch:async()=>[]},{}),/Incomplete/));
-test('preserve unrelated commands',async()=>{const {syncSlash}=await import('../src/hybrid.js');const rows=[{type:1,name:'other'}];assert.equal(await syncSlash({fetch:async()=>rows,create:async d=>rows.push(d)}),38);assert.equal(rows.length,39)});
+test('preserve unrelated commands',async()=>{const {syncSlash}=await import('../src/hybrid.js');const rows=[{type:1,name:'other'}];assert.equal(await syncSlash({fetch:async()=>rows,create:async d=>rows.push(d)}),39);assert.equal(rows.length,40)});
 test('new slash options map to the existing prefix handlers',async()=>{
  const {slashArgs}=await import('../src/hybrid.js');
  assert.deepEqual(commands.find(x=>x.name==='voicestatus').options[0].choices.map(x=>x.value),['on','off','status']);

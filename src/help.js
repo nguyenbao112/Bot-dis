@@ -4,7 +4,7 @@ const pages=[
  ['🎧','Bắt đầu nghe nhạc',[]],
  ['🎵','Chọn bài',[
  ['search','search Lạc trôi','Muốn đúng bản gốc hoặc remix? Vào phòng thoại → tìm tên bài → lọc SoundCloud hoặc YouTube → chọn bài trong 60 giây. Gợi ý khi gõ `/search` lấy từ kết quả gần đây của bạn.'],
- ['play','p Nơi này có anh','Tìm theo tên hoặc dán link bài hát. Với YouTube Mix, chọn Phát một bài hoặc Phát cả Mix.'],
+ ['play','p Nơi này có anh','Tìm theo tên hoặc dán link bài hát. Đổi nguồn bằng `/source`. Với YouTube Mix, chọn Phát một bài hoặc Phát cả Mix.'],
  ['soundcloud','sc Lạc trôi','Chỉ tìm trên SoundCloud.'],
  ['playnext','pn Lạc trôi','Đưa bài lên đầu hàng chờ. Chỉ người yêu cầu bài hiện tại hoặc Music Admin.'],
  ['nowplaying','np','Xem bài hiện tại và thời gian đã phát.']]],
@@ -16,6 +16,7 @@ const pages=[
  ['📋','Quản lý hàng đợi',[
  ['queue','q','Xem tối đa 10 bài sắp phát.'],['remove','remove 3','Xóa bài số 3 trong hàng đợi.'],['shuffle','shuffle','Trộn thứ tự các bài đang chờ.'],['history','history','Xem tối đa 10 bài đã nghe trong phiên.'],['clear','clear','Xóa mọi bài chờ, giữ bài đang phát. Chỉ Admin.']]],
  ['🎛️','Âm lượng và hiệu ứng',[
+ ['source','source youtube','Chọn youtube, soundcloud, auto hoặc ask. `B.source` mở bảng. Gõ `yt Lạc trôi` hoặc `sc Lạc trôi` trong kênh nhạc để chọn riêng một lần. Ngoài kênh dùng `B.yt` / `B.sc`.'],
  ['volume','vol 80','Đặt âm lượng 80%. Cho phép từ 0 đến 200%.'],['clarity','clarity','Tăng dải âm cao để tiếng sáng hơn.'],['filter','filter crystal','**crystal** rõ giọng · **deep** bass dày · **safe** hãm đỉnh. Cả 3 nên dùng vol ≤ 100%.\nKhác: bass, clarity, lofi, nightcore, vaporwave, 8d, karaoke. Dùng original để bỏ hiệu ứng.']]],
  ['🔊','Phòng thoại và trợ giúp',[
  ['join','join','Gọi bot vào phòng thoại của bạn.'],['leave','leave','Cho bot rời phòng. Khi bật 24/7 chỉ Admin được dùng.'],['247','247 status','Xem chế độ ở lại phòng. Admin dùng on hoặc off để bật, tắt.'],['ping','ping','Kiểm tra độ trễ, CPU và RAM.'],['help','help','Mở lại hướng dẫn này.']]],
@@ -37,7 +38,7 @@ const brief={
  pause:'Tạm dừng',resume:'Nghe tiếp',skip:'Bỏ qua bài',previous:'Quay lại bài trước',stop:'Dừng và xóa hàng chờ',
  abrepeat:'Lặp một đoạn',seek:'Tua đến một mốc',replay:'Nghe lại từ đầu',loop:'Lặp bài hoặc hàng chờ',autoplay:'Tự tìm bài tiếp',
  queue:'Xem hàng chờ',remove:'Xóa một bài chờ',shuffle:'Trộn bài',history:'Xem bài đã phát',clear:'Xóa hàng chờ · Admin',
- volume:'Chỉnh âm lượng',clarity:'Tăng âm cao',filter:'Đổi hoặc tắt hiệu ứng',
+ source:'Nguồn nhạc cá nhân',volume:'Chỉnh âm lượng',clarity:'Tăng âm cao',filter:'Đổi hoặc tắt hiệu ứng',
  join:'Vào phòng',leave:'Rời phòng','247':'Ở lại phòng',ping:'Độ trễ và âm thanh',help:'Mở hướng dẫn',
  setup:'Chọn kênh nhạc',settings:'Bật hoặc tắt cách nhận lệnh',normalize:'Cân bằng âm lượng',crossfade:'Chuyển bài mượt',gapless:'Giảm khoảng lặng',
  library:'Mở thư viện riêng',voicestatus:'Hiện tên bài dưới phòng',smartpause:'Tạm dừng khi phòng trống',panel:'Đổi bảng nhạc và màu',style:'Đổi font tên bot'};

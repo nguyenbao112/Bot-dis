@@ -4,7 +4,7 @@ import {loadSettings,saveSetting} from './settings.js';
 import {ChannelType,Events,MessageFlags} from 'discord.js';
 import {readFileSync,writeFileSync,renameSync} from 'node:fs';
 import {MUSIC_ADMIN_ID} from './core.js';
-const names={voicestatus:'Hiện tên bài dưới phòng thoại · Music Admin',smartpause:'Tự tạm dừng khi phòng 24/7 trống',panel:'Đổi bảng nhạc hoặc màu viền · Music Admin',style:'Đổi kiểu tên bot trong server · Music Admin',abrepeat:'Lặp một đoạn bài hát',search:'Tìm và chọn đúng phiên bản bài hát',library:'Thư viện nhạc cá nhân',play:'Phát nhạc theo tên hoặc URL',soundcloud:'Tìm trên SoundCloud',playnext:'Ưu tiên bài tiếp theo',pause:'Tạm dừng',resume:'Tiếp tục phát',skip:'Bỏ qua bài',stop:'Dừng nhạc',previous:'Quay lại bài trước',replay:'Phát lại từ đầu',seek:'Tua đến một vị trí',nowplaying:'Xem bài hiện tại',queue:'Xem hàng đợi',shuffle:'Trộn hàng đợi',remove:'Xóa một bài chờ',clear:'Xóa hàng đợi',history:'Lịch sử nghe',loop:'Chọn chế độ lặp',autoplay:'Tự phát bài liên quan',volume:'Điều chỉnh âm lượng',filter:'Chọn hiệu ứng',clarity:'Bật Clarity',normalize:'Cân bằng âm lượng',crossfade:'Chuyển tiếp giữa các bài',gapless:'Tải trước bài kế tiếp',join:'Vào phòng thoại',leave:'Rời phòng thoại','247':'Chế độ thường trực',ping:'Độ trễ và tài nguyên',help:'Hướng dẫn nghe nhạc',setup:'Chọn kênh nhận tên bài hoặc link',settings:'Xem hoặc đổi cách nhận lệnh'};
+const names={source:'Chọn nguồn nhạc mặc định của riêng bạn',voicestatus:'Hiện tên bài dưới phòng thoại · Music Admin',smartpause:'Tự tạm dừng khi phòng 24/7 trống',panel:'Đổi bảng nhạc hoặc màu viền · Music Admin',style:'Đổi kiểu tên bot trong server · Music Admin',abrepeat:'Lặp một đoạn bài hát',search:'Tìm và chọn đúng phiên bản bài hát',library:'Thư viện nhạc cá nhân',play:'Phát nhạc theo tên hoặc URL',soundcloud:'Tìm trên SoundCloud',playnext:'Ưu tiên bài tiếp theo',pause:'Tạm dừng',resume:'Tiếp tục phát',skip:'Bỏ qua bài',stop:'Dừng nhạc',previous:'Quay lại bài trước',replay:'Phát lại từ đầu',seek:'Tua đến một vị trí',nowplaying:'Xem bài hiện tại',queue:'Xem hàng đợi',shuffle:'Trộn hàng đợi',remove:'Xóa một bài chờ',clear:'Xóa hàng đợi',history:'Lịch sử nghe',loop:'Chọn chế độ lặp',autoplay:'Tự phát bài liên quan',volume:'Điều chỉnh âm lượng',filter:'Chọn hiệu ứng',clarity:'Bật Clarity',normalize:'Cân bằng âm lượng',crossfade:'Chuyển tiếp giữa các bài',gapless:'Tải trước bài kế tiếp',join:'Vào phòng thoại',leave:'Rời phòng thoại','247':'Chế độ thường trực',ping:'Độ trễ và tài nguyên',help:'Hướng dẫn nghe nhạc',setup:'Chọn kênh nhận tên bài hoặc link',settings:'Xem hoặc đổi cách nhận lệnh'};
 const choices=(values)=>values.map(value=>({name:({on:'Bật',off:'Tắt',status:'Xem trạng thái',track:'Một bài',queue:'Hàng đợi',original:'Nguyên bản',crystal:'Crystal · Rõ giọng',deep:'Deep Bass · Bass dày',safe:'Safe · Hãm đỉnh'})[value]||value,value}));
 const opt=(name,description,values,required=true)=>({type:3,name,description,required,...(values?{choices:choices(values)}:{})});
 export function slashArgs(c,data){
@@ -12,6 +12,7 @@ export function slashArgs(c,data){
  return String(data[0]?.value??(['247','autoplay','smartpause','abrepeat','voicestatus'].includes(c)?'status':''));
 }
 function options(c){
+  if(c==='source')return [{...opt('nguon','Chọn để lưu hoặc bỏ trống để mở bảng',null,false),choices:['YouTube','SoundCloud','Tự động','Luôn hỏi','Xem trạng thái'].map((name,i)=>({name,value:['youtube','soundcloud','auto','ask','status'][i]}))}];
   if(c==='voicestatus')return [opt('che_do','Bật, tắt hoặc xem trạng thái phòng nhạc',['on','off','status'],false)];
   if(c==='smartpause')return [opt('che_do','Chỉ áp dụng khi bật 24/7',['on','off','status'],false)];
   if(c==='panel')return [opt('kieu','Chọn mini, full, màu viền hoặc bật/tắt bảng cố định',['mini','full','lavender','sakura','ocean','galaxy','midnight','sunset','frost','on','off'])];
@@ -106,7 +107,7 @@ export function install(client,run,pool=null){
       const cfg={...config(i.guildId)};
       if(!pick&&!admin&&!cfg.slash)return await i.reply({content:'Lệnh / đang tắt. Dùng B.help.',flags:MessageFlags.Ephemeral});
       if(lib&&! /^(play|all|mix|listen|profile|share|revoke|copy)\b/.test(action))await i.deferUpdate();
-      else await i.deferReply(admin||['help','ping','library'].includes(c)?{flags:MessageFlags.Ephemeral}:{});
+      else await i.deferReply(admin||['help','ping','library','source'].includes(c)?{flags:MessageFlags.Ephemeral}:{});
       if(admin){
         if(i.user.id!==MUSIC_ADMIN_ID)return await i.editReply(lunaText('🔒 Chỉ Music Admin có thể cấu hình.'));
         if(c==='setup'){
