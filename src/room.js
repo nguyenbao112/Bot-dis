@@ -1,5 +1,20 @@
 export const roomRequests=new Set(['play','p','sc','scplay','join','search','pn','playnext']);
 export class RoomError extends Error {}
+function isDisposedConnect(error){
+ for(let e=error;e;e=e.cause){
+  if(e.name==='BusRequestError'&&e.reason==='disposed'&&e.inputType==='connection.connect')return true;
+  if(String(e.message||'').includes('Bus was disposed while awaiting reply to "connection.connect"'))return true;
+ }
+ return false;
+}
+export async function retryDisposedConnect(connect,recreate){
+ try{return await connect()}
+ catch(error){
+  if(!isDisposedConnect(error))throw error;
+  await recreate(error);
+  return await connect();
+ }
+}
 export function roomBlock(p,room,target,keep){
  if(!room||room===target)return null;
  if(keep)return '🔒 Bot đang giữ phòng khác theo 24/7. Hãy vào cùng phòng hoặc nhờ Music Admin tắt 24/7.';

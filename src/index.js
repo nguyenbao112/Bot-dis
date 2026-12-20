@@ -3,7 +3,7 @@ import {TikTokPlugin,isTikTokUrl} from './tiktok.js';
 import {mixSeed,chooseMix} from './mix.js';
 import {protectVideo,youtubeId} from './youtube.js';
 import {voiceExit} from './voice-exit.js';
-import {roomRequests,roomBlock,followRoom,RoomError} from './room.js';
+import {roomRequests,roomBlock,followRoom,RoomError,retryDisposedConnect} from './room.js';
 import {paceEncoder} from './opus-batch.js';
 import {connectSaved,errorTag,handoff,savedRoom} from './handoff.js';
 import {resumeSource,restoreTrack} from './restore.js';
@@ -647,7 +647,15 @@ const loaded=install(client,async (msg,command,query) => {
       const read=()=>({caller:msg.member.voice.channelId,room:msg.guild.members.me?.voice.channelId,
         keep:sessions.get(id)?.keep,valid:!closing&&!restoring.has(id)&&manager.get(id)===player});
       const before=read().room;
-      await followRoom(player,voiceChannel,read,conn=>watchVoice(player,conn,()=>manager.get(id)));
+      const connect=()=>followRoom(player,voiceChannel,read,conn=>watchVoice(player,conn,()=>manager.get(id)));
+      await retryDisposedConnect(connect,async()=>{
+        console.warn(`[Voice] stale connect bus; rebuilding guild player once guild=${id}`);
+        const stale=player;
+        if(manager.get(id)===stale)await manager.destroy(id);
+        player=null;
+        player=await manager.create(id,sessionOptions(id));
+        await preferences(player,music.rows.get(id));
+      });
       if(before!==voiceChannel.id){
         const state=session(id);state.empty=state.idle=null;delete state.vacant;state.failedJoin=false;
         if(state.keep&&command!=='join')void persist(id,{voice:voiceChannel.id});
