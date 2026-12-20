@@ -109,7 +109,7 @@ let lookup;
 const manager = new PlayerManager({
   plugins: [
     new TikTokPlugin(),
-    protectVideo(guardYouTube(new YouTubePlugin()),true),
+    protectVideo(guardYouTube(new YouTubePlugin({preferYoutubei:true})),true),
     protectVideo(new SpotifyPlugin()),
     protectVideo(resumeSource(new SoundCloudPlugin())),
     protectVideo(new TTSPlugin()),
