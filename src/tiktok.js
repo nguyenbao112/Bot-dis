@@ -6,7 +6,7 @@ function trustedAudioUrl(input){
  try{
   const u=new URL(input),h=u.hostname.toLowerCase();
   if(u.protocol!=='https:')return false;
-  if(hostAllowed(h,['tiktok.com']))return /\/media-audio-[a-z0-9-]+\//i.test(u.pathname);
+  if(hostAllowed(h,['tiktok.com']))return /\/media-audio-[a-z0-9-]+\//i.test(u.pathname)||/\/video\//i.test(u.pathname);
   return /(^|\.)[a-z0-9-]+\.tiktokcdn(?:-[a-z0-9-]+)?\.com$/i.test(h)||hostAllowed(h,['tiktokv.com']);
  }catch{return false}
 }
@@ -27,10 +27,13 @@ async function pageData(input){
  const cookies=(r.headers.getSetCookie?.()||[]).map(x=>x.split(';',1)[0]).filter(x=>/^(ttwid|tt_chain_token|tt_csrf_token|msToken)=/.test(x)).join('; ');
  return {item,pageUrl:r.url,cookies};
 }
-function mediaUrl(item){
+function mediaSource(item){
  const choices=(item.video?.bitrateAudioInfo||[]).filter(x=>trustedAudioUrl(x.UrlList?.MainUrl));
  choices.sort((a,b)=>(b.Bitrate||0)-(a.Bitrate||0));
- return choices[0]?.UrlList?.MainUrl||null;
+ if(choices[0]?.UrlList?.MainUrl)return {url:choices[0].UrlList.MainUrl,kind:'audio'};
+ const video=item.video?.playAddr;
+ if(trustedAudioUrl(video))return {url:video,kind:'video'};
+ return null;
 }
 function titleOf(item){return String(item.desc||item.music?.title||'TikTok audio').replace(/[\r\n@`*_~|<>]/g,' ').trim().slice(0,180)||'TikTok audio'}
 export class TikTokPlugin{
@@ -40,12 +43,12 @@ export class TikTokPlugin{
  async search(query,requestedBy){
   if(!this.canHandle(query))return {tracks:[]};
   const {item,pageUrl}=await pageData(query.trim());
-  const url=mediaUrl(item);
-  if(!url)throw Error('TikTok full-video audio stream is unavailable');
+  const media=mediaSource(item);
+  if(!media)throw Error('TikTok video audio stream is unavailable');
   const videoSeconds=Number(item.video?.duration||0);
   if(!Number.isFinite(videoSeconds)||videoSeconds<=0)throw Error('TikTok video duration is unavailable');
   const author=String(item.author?.nickname||item.author?.uniqueId||'TikTok').slice(0,80);
-  return {tracks:[{id:String(item.id),title:titleOf(item),url:pageUrl,duration:videoSeconds*1000,requestedBy,source:this.name,isLive:false,metadata:{author:{name:author},videoId:String(item.id),musicTitle:String(item.music?.title||''),musicClipDuration:Number(item.music?.duration||0)*1000,source:'tiktok'}}]};
+  return {tracks:[{id:String(item.id),title:titleOf(item),url:pageUrl,duration:videoSeconds*1000,requestedBy,source:this.name,isLive:false,metadata:{author:{name:author},videoId:String(item.id),musicTitle:String(item.music?.title||''),musicClipDuration:Number(item.music?.duration||0)*1000,streamKind:media.kind,source:'tiktok'}}]};
  }
  async getStream(track,signal){
   if(track?.source!==this.name||!isTikTokUrl(track.url))throw Error('Invalid TikTok track');
@@ -53,15 +56,15 @@ export class TikTokPlugin{
   // Refresh just before playback: TikTok media URLs expire, and its anonymous page cookies
   // must accompany the media request. Never persist these cookies in the track/queue.
   const {item,pageUrl,cookies}=await pageData(track.url);
-  const url=mediaUrl(item);
-  if(!url||String(item.id)!==String(track.metadata?.videoId))throw Error('TikTok full-video audio stream unavailable');
+  const media=mediaSource(item);
+  if(!media||String(item.id)!==String(track.metadata?.videoId))throw Error('TikTok video audio stream unavailable');
   const controller=new AbortController();
   const timeout=setTimeout(()=>controller.abort(Error('TikTok audio connection timed out')),15000);timeout.unref?.();
   const onAbort=()=>controller.abort(signal.reason||Error('Aborted'));
   signal?.addEventListener('abort',onAbort,{once:true});
   let r;
   try{
-   r=await fetch(url,{redirect:'follow',headers:{'user-agent':ua,'referer':new URL(pageUrl).origin+'/','accept':'*/*',...(cookies?{cookie:cookies}:{})},signal:controller.signal});
+   r=await fetch(media.url,{redirect:'follow',headers:{'user-agent':ua,'referer':new URL(pageUrl).origin+'/','accept':'*/*',...(cookies?{cookie:cookies}:{})},signal:controller.signal});
    clearTimeout(timeout);
    if(!r.ok)throw Error(`TikTok audio HTTP ${r.status}`);
    if(!trustedAudioUrl(r.url)){await r.body?.cancel();throw Error('TikTok audio redirected off-site')}
@@ -70,7 +73,7 @@ export class TikTokPlugin{
   const stream=Readable.fromWeb(r.body);
   signal?.addEventListener('abort',()=>stream.destroy(signal.reason||Error('Aborted')),{once:true});
   stream.once('close',()=>{signal?.removeEventListener('abort',onAbort);if(!signal?.aborted)r.body?.cancel().catch(()=>{})});
-  return {stream,type:'arbitrary',track,metadata:{...track.metadata,contentType:r.headers.get('content-type'),videoDuration:track.duration}};
+  return {stream,type:'arbitrary',track,metadata:{...track.metadata,streamKind:media.kind,contentType:r.headers.get('content-type'),videoDuration:track.duration}};
  }
  async getFallback(){return null}
 }
