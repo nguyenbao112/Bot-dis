@@ -372,6 +372,12 @@ manager.on("playerError", (player, error, track) => {
   console.error("Track:", track?.title || "Không xác định");
   console.error(error);
   console.error("========================================");
+  const channel=player?.textChannel||client.channels.cache.get(player?.textChannelId);
+  if(channel&&track?.title){
+    const source=track.source==='youtube'?'YouTube':track.source==='soundcloud'?'SoundCloud':track.source==='tiktok'?'TikTok':'nguồn nhạc';
+    const text=`❌ Không phát được **${String(track.title).slice(0,160)}**: ${source} không cấp được luồng âm thanh. Bài chưa phát; thử lại sau hoặc gửi link khác.`;
+    void channel.send(notice(text)).then(message=>expire(message,'play',text)).catch(e=>console.warn('[Playback notice]',e.message));
+  }
 });
 
 /* =========================================================
@@ -809,7 +815,7 @@ const loaded=install(client,async (msg,command,query) => {
             if (!trackName) {
               await update({ content: "❌ Không tìm thấy thông tin bài hát từ đường link này." });
             } else {
-              await update({ content: `🎶 Đã thêm **${trackName}** vào hàng đợi.` });
+              await update({ content: `🎶 Đã nhận **${trackName}** vào hàng đợi. Nếu nguồn không phát được, bot sẽ báo lỗi riêng.` });
             }
           }
 
