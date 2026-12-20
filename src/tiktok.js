@@ -1,50 +1,76 @@
 import {Readable} from 'node:stream';
 const htmlMax=2*1024*1024;
+const ua='Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36';
 function hostAllowed(host,suffixes){return suffixes.some(s=>host===s||host.endsWith('.'+s))}
-function trustedAudioHost(host){return /(^|\.)[a-z0-9-]+\.tiktokcdn(?:-[a-z0-9-]+)?\.com$/i.test(host)||hostAllowed(host,['tiktokv.com'])}
+function trustedAudioUrl(input){
+ try{
+  const u=new URL(input),h=u.hostname.toLowerCase();
+  if(u.protocol!=='https:')return false;
+  if(hostAllowed(h,['tiktok.com']))return /\/media-audio-[a-z0-9-]+\//i.test(u.pathname);
+  return /(^|\.)[a-z0-9-]+\.tiktokcdn(?:-[a-z0-9-]+)?\.com$/i.test(h)||hostAllowed(h,['tiktokv.com']);
+ }catch{return false}
+}
 export function isTikTokUrl(input){
  try{const u=new URL(input);return u.protocol==='https:'&&hostAllowed(u.hostname.toLowerCase(),['tiktok.com','vt.tiktok.com','vm.tiktok.com'])}
  catch{return false}
 }
-async function response(url,headers,timeout=10000){
- const r=await fetch(url,{redirect:'follow',headers,signal:AbortSignal.timeout(timeout)});
+async function pageData(input){
+ const r=await fetch(input,{redirect:'follow',headers:{'user-agent':ua,'accept':'text/html'},signal:AbortSignal.timeout(12000)});
  if(!r.ok)throw Error(`TikTok HTTP ${r.status}`);
- return r;
+ if(!hostAllowed(new URL(r.url).hostname.toLowerCase(),['tiktok.com']))throw Error('TikTok short link redirected off-site');
+ const len=Number(r.headers.get('content-length')||0);if(len>htmlMax)throw Error('TikTok page too large');
+ const html=await r.text();if(html.length>htmlMax)throw Error('TikTok page too large');
+ const raw=/<script[^>]+id=["']__UNIVERSAL_DATA_FOR_REHYDRATION__["'][^>]*>([\s\S]*?)<\/script>/i.exec(html)?.[1];
+ if(!raw)throw Error('TikTok did not expose public video data');
+ let item;try{item=JSON.parse(raw)?.__DEFAULT_SCOPE__?.['webapp.video-detail']?.itemInfo?.itemStruct}catch{}
+ if(!item||!/^[0-9]{10,25}$/.test(String(item.id||'')))throw Error('TikTok public video metadata is unavailable');
+ const cookies=(r.headers.getSetCookie?.()||[]).map(x=>x.split(';',1)[0]).filter(x=>/^(ttwid|tt_chain_token|tt_csrf_token|msToken)=/.test(x)).join('; ');
+ return {item,pageUrl:r.url,cookies};
 }
+function mediaUrl(item){
+ const choices=(item.video?.bitrateAudioInfo||[]).filter(x=>trustedAudioUrl(x.UrlList?.MainUrl));
+ choices.sort((a,b)=>(b.Bitrate||0)-(a.Bitrate||0));
+ return choices[0]?.UrlList?.MainUrl||null;
+}
+function titleOf(item){return String(item.desc||item.music?.title||'TikTok audio').replace(/[\r\n@`*_~|<>]/g,' ').trim().slice(0,180)||'TikTok audio'}
 export class TikTokPlugin{
- name='tiktok';version='1.0.0';priority=100;
+ name='tiktok';version='1.1.0';priority=100;
  canHandle(q){return isTikTokUrl(q)}
  validate(q){return this.canHandle(q)}
  async search(query,requestedBy){
   if(!this.canHandle(query))return {tracks:[]};
-  const page=await response(query.trim(),{'user-agent':'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36','accept':'text/html'},12000);
-  if(!hostAllowed(new URL(page.url).hostname.toLowerCase(),['tiktok.com']))throw Error('TikTok short link redirected off-site');
-  const len=Number(page.headers.get('content-length')||0);if(len>htmlMax)throw Error('TikTok page too large');
-  const html=await page.text();if(html.length>htmlMax)throw Error('TikTok page too large');
-  const raw=/<script[^>]+id=["']__UNIVERSAL_DATA_FOR_REHYDRATION__["'][^>]*>([\s\S]*?)<\/script>/i.exec(html)?.[1];
-  if(!raw)throw Error('TikTok did not expose public video data');
-  let item;try{item=JSON.parse(raw)?.__DEFAULT_SCOPE__?.['webapp.video-detail']?.itemInfo?.itemStruct}catch{}
-  const audio=item?.music?.playUrl,id=String(item?.id||'');
-  if(!/^\d{10,25}$/.test(id)||typeof audio!=='string')throw Error('TikTok video has no playable soundtrack');
-  const a=new URL(audio);
-  if(a.protocol!=='https:'||!trustedAudioHost(a.hostname.toLowerCase()))throw Error('TikTok audio host is not trusted');
-  const title=String(item.music.title||item.desc||'TikTok audio').replace(/[\r\n@`*_~|<>]/g,' ').trim().slice(0,180)||'TikTok audio';
+  const {item,pageUrl}=await pageData(query.trim());
+  const url=mediaUrl(item);
+  if(!url)throw Error('TikTok full-video audio stream is unavailable');
+  const videoSeconds=Number(item.video?.duration||0);
+  if(!Number.isFinite(videoSeconds)||videoSeconds<=0)throw Error('TikTok video duration is unavailable');
   const author=String(item.author?.nickname||item.author?.uniqueId||'TikTok').slice(0,80);
-  const duration=Number(item.music.duration||item.video?.duration||0)*1000;
-  return {tracks:[{id,title,url:page.url,duration,requestedBy,source:this.name,isLive:false,metadata:{author:{name:author},mediaUrl:audio,videoId:id,source:'tiktok'}}]};
+  return {tracks:[{id:String(item.id),title:titleOf(item),url:pageUrl,duration:videoSeconds*1000,requestedBy,source:this.name,isLive:false,metadata:{author:{name:author},videoId:String(item.id),musicTitle:String(item.music?.title||''),musicClipDuration:Number(item.music?.duration||0)*1000,source:'tiktok'}}]};
  }
  async getStream(track,signal){
-  if(track?.source!==this.name||!track.metadata?.mediaUrl)throw Error('Invalid TikTok track');
+  if(track?.source!==this.name||!isTikTokUrl(track.url))throw Error('Invalid TikTok track');
   if(signal?.aborted)throw signal.reason||Error('Aborted');
-  const url=new URL(track.metadata.mediaUrl);
-  if(url.protocol!=='https:'||!trustedAudioHost(url.hostname.toLowerCase()))throw Error('TikTok audio host is not trusted');
-  const r=await response(url.href,{'user-agent':'Mozilla/5.0','referer':'https://www.tiktok.com/'},15000);
-  if(!trustedAudioHost(new URL(r.url).hostname.toLowerCase())){await r.body?.cancel();throw Error('TikTok audio redirected off-site')}
-  if(!r.body)throw Error('TikTok returned an empty audio stream');
+  // Refresh just before playback: TikTok media URLs expire, and its anonymous page cookies
+  // must accompany the media request. Never persist these cookies in the track/queue.
+  const {item,pageUrl,cookies}=await pageData(track.url);
+  const url=mediaUrl(item);
+  if(!url||String(item.id)!==String(track.metadata?.videoId))throw Error('TikTok full-video audio stream unavailable');
+  const controller=new AbortController();
+  const timeout=setTimeout(()=>controller.abort(Error('TikTok audio connection timed out')),15000);timeout.unref?.();
+  const onAbort=()=>controller.abort(signal.reason||Error('Aborted'));
+  signal?.addEventListener('abort',onAbort,{once:true});
+  let r;
+  try{
+   r=await fetch(url,{redirect:'follow',headers:{'user-agent':ua,'referer':new URL(pageUrl).origin+'/','accept':'*/*',...(cookies?{cookie:cookies}:{})},signal:controller.signal});
+   clearTimeout(timeout);
+   if(!r.ok)throw Error(`TikTok audio HTTP ${r.status}`);
+   if(!trustedAudioUrl(r.url)){await r.body?.cancel();throw Error('TikTok audio redirected off-site')}
+   if(!r.body)throw Error('TikTok returned an empty full-video audio stream');
+  }catch(e){clearTimeout(timeout);signal?.removeEventListener('abort',onAbort);throw e}
   const stream=Readable.fromWeb(r.body);
   signal?.addEventListener('abort',()=>stream.destroy(signal.reason||Error('Aborted')),{once:true});
-  stream.once('close',()=>{if(!signal?.aborted)r.body?.cancel().catch(()=>{})});
-  return {stream,type:'arbitrary',track,metadata:{...track.metadata,contentType:r.headers.get('content-type')}};
+  stream.once('close',()=>{signal?.removeEventListener('abort',onAbort);if(!signal?.aborted)r.body?.cancel().catch(()=>{})});
+  return {stream,type:'arbitrary',track,metadata:{...track.metadata,contentType:r.headers.get('content-type'),videoDuration:track.duration}};
  }
  async getFallback(){return null}
 }

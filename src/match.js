@@ -27,7 +27,7 @@ export async function searchMusic(player,query,id,scOnly=false){
   }
   if(isTikTokUrl(query)){
     const r=await player.search(query,{plugin:'tiktok',requestedBy:id,signal:AbortSignal.timeout(15000)});
-    const tracks=(r?.tracks||[]).filter(t=>t.source==='tiktok'&&t.metadata?.mediaUrl);
+    const tracks=(r?.tracks||[]).filter(t=>t.source==='tiktok'&&t.metadata?.videoId);
     if(!tracks.length)throw Error('TikTok link cannot be resolved');
     return {...r,tracks};
   }
