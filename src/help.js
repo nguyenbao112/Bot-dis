@@ -4,7 +4,7 @@ const pages=[
  ['🎧','Bắt đầu nghe nhạc',[]],
  ['🎵','Chọn bài',[
  ['search','search Lạc trôi','Muốn đúng bản gốc hoặc remix? Vào phòng thoại → tìm tên bài → lọc SoundCloud hoặc YouTube → chọn bài trong 60 giây. Gợi ý khi gõ `/search` lấy từ kết quả gần đây của bạn.'],
- ['play','p Nơi này có anh','Tìm theo tên hoặc dán link bài hát. Đổi nguồn bằng `/source`. Với YouTube Mix, chọn Phát một bài hoặc Phát cả Mix.'],
+ ['play','p Nơi này có anh','Tìm theo tên hoặc dán link bài hát. Có thể dán link TikTok công khai. Đổi nguồn bằng `/source`. Với YouTube Mix, chọn Phát một bài hoặc Phát cả Mix.'],
  ['soundcloud','sc Lạc trôi','Chỉ tìm trên SoundCloud.'],
  ['playnext','pn Lạc trôi','Đưa bài lên đầu hàng chờ. Chỉ người yêu cầu bài hiện tại hoặc Music Admin.'],
  ['nowplaying','np','Xem bài hiện tại và thời gian đã phát.']]],

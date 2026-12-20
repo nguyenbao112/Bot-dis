@@ -1,3 +1,4 @@
+import {isTikTokUrl} from './tiktok.js';
 import {loadMix} from './mix.js';
 import {youtubeId,exactVideo} from './youtube.js';
 const clean = s => String(s ?? '').toLowerCase().normalize('NFD').replace(/\p{M}/gu,'').replace(/đ/g,'d').replace(/[^\p{L}\p{N}]+/gu,' ').trim();
@@ -23,6 +24,12 @@ export async function searchMusic(player,query,id,scOnly=false){
   if(scOnly==='youtube'){
     const r=await player.search(query,{requestedBy:id,plugin:'youtube',signal:AbortSignal.timeout(15000)});
     return {tracks:(r?.tracks||[]).filter(t=>t.source==='youtube'&&youtubeId(t.url)&&(!t.id||t.id===youtubeId(t.url)))};
+  }
+  if(isTikTokUrl(query)){
+    const r=await player.search(query,{plugin:'tiktok',requestedBy:id,signal:AbortSignal.timeout(15000)});
+    const tracks=(r?.tracks||[]).filter(t=>t.source==='tiktok'&&t.metadata?.mediaUrl);
+    if(!tracks.length)throw Error('TikTok link cannot be resolved');
+    return {...r,tracks};
   }
   const videoId=youtubeId(query);
   if(videoId&&!scOnly)return exactVideo(player,videoId,id);
