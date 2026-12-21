@@ -298,7 +298,7 @@ manager.on('trackStart',async(p,t)=>{
   liveTracks.set(id,{title:t?.title,channel});
   syncLabel(id,true);
   if(!restoring.has(id)&&client.guilds.cache.get(id)?.members.me?.voice.serverMute)handleMute(p,true);
-  if(!restoring.has(id))void persist(id,{resumeOnDeploy:false});
+  if(!restoring.has(id))void persist(id);
   if(!channel||!t)return;
   const fixed=board.channel(id)?.id===channel.id;
   const state={fixed}; panels.set(id,state);
@@ -396,7 +396,9 @@ function persist(id,patch={}){
  const p=manager.get(id),state=sessions.get(id);
  try{
  const voice=client.guilds.cache.get(id)?.members.me?.voice.channelId;
- return music.save(id,{...(p && !restoring.has(id)&&!state?.failedJoin?{...capture(p),...(heldByMute(p)?{paused:false}:{})}:{}),...(state?{keep:state.keep}:{}),...(voice?{voice}:{}),...(p?.textChannelId?{text:p.textChannelId}:{}),audio:audioSettings.get(id)||{},...patch});
+ const current=patch.current===null?null:p?.currentTrack;
+ const resumeOnDeploy=Boolean(current?.requestedBy&&!p?.isPaused);
+ return music.save(id,{...(p && !restoring.has(id)&&!state?.failedJoin?{...capture(p),...(heldByMute(p)?{paused:false}:{})}:{}),...(state?{keep:state.keep}:{}),...(voice?{voice}:{}),...(p?.textChannelId?{text:p.textChannelId}:{}),audio:audioSettings.get(id)||{},resumeOnDeploy,...patch});
  }catch(e){console.warn('[DB] snapshot',e.name);return Promise.resolve(false)}
 }
 function sessionOptions(id){return {volume:music.rows.get(id)?.volume??100,...options(audioSettings.get(id)),antiStuck:{enabled:true,maxRetries:1,retryDelayMs:1000,reusePreloadFirst:true,reduceQualityOnRetry:false},leaveOnEmpty:false,leaveOnEnd:false,leaveTimeout:0,extractorTimeout:extractMs,lowPerformance:false}}
