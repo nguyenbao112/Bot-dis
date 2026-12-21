@@ -8,7 +8,7 @@ export function snapshot(t){
 export function capture(p){
  const eq=[...presets.values()].find(x=>x&&p.filter.hasFilter(x));
  return {volume:p.volume,loop:p.queue.getLoopMode(),auto:p.autoPlay(),eq:eq||null,
- current:snapshot(p.currentTrack),position:Math.floor(p.getTime().current/15000)*15000,paused:p.isPaused,
+ current:snapshot(p.currentTrack),position:Math.floor(p.getTime().current/1000)*1000,paused:p.isPaused,
  queue:p.upcomingTracks.slice(0,100).map(snapshot).filter(Boolean)};
 }
 export function memory(pool){
