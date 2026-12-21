@@ -6,7 +6,7 @@ import {voiceExit} from './voice-exit.js';
 import {roomRequests,roomBlock,followRoom,RoomError,retryDisposedConnect} from './room.js';
 import {paceEncoder} from './opus-batch.js';
 import {connectSaved,errorTag,handoff,savedRoom} from './handoff.js';
-import {resumeSource,restoreTrack,resumeAfterDeploy} from './restore.js';
+import {resumeSource,restoreTrack,resumeAfterDeploy,waitForAudio} from './restore.js';
 import {cancelSegment} from './segment.js';
 import {setStyle,voiceLabels} from './appearance.js';
 import {unattended,cooldown} from './smart.js';
@@ -439,14 +439,21 @@ async function restoreMusic(){
    if(!valid())return;
    stage="track";
    if(data.current && data.current.requestedBy){
-    await restoreTrack(p,data,mark);
-    if(resumeActive&&p.currentTrack?.url===data.current.url){await music.save(id,{resumeOnDeploy:false});mark('resume-marker-cleared')}
-    if(!data.paused){
-     const timer=setInterval(()=>{
-      if(manager.get(id)!==p||p.currentTrack?.url!==data.current.url||Date.now()-start>180000)return clearInterval(timer);
-      if(p.currentResource?.playbackDuration>0){mark('audio-progress');clearInterval(timer)}
-     },500);timer.unref();
+    let audioReady=Boolean(data.paused);
+    for(let attempt=1;attempt<=2;attempt++){
+     if(!valid())break;
+     await restoreTrack(p,data,mark);
+     if(data.paused){audioReady=true;break}
+     audioReady=await waitForAudio(p,data.current.url,{timeoutMs:12000});
+     if(audioReady){mark('audio-progress');break}
+     mark(`audio-start-timeout attempt=${attempt}`);
+     if(attempt<2&&valid()){
+      await p.stop().catch(()=>false);
+      await new Promise(resolve=>setTimeout(resolve,500));
+     }
     }
+    if(resumeActive&&audioReady&&p.currentTrack?.url===data.current.url){await music.save(id,{resumeOnDeploy:false});mark('resume-marker-cleared')}
+    else if(resumeActive)mark('resume-marker-retained');
    }
    if(valid()&&data.queue?.length){p.queue.addMultiple(data.queue);if(!data.current)await p.play(null)}
   }catch(e){mark(`failed stage=${stage} ${errorTag(e)}`)}finally{
@@ -462,7 +469,9 @@ async function loadMusic(){
 const musicReady=loadMusic();
 const checkpoint=setInterval(()=>{if(!closing)for(const id of sessions.keys())if(manager.get(id)&&!restoring.has(id))void persist(id)},15000).unref();
 function finish(p){
- const id=p.guildId,last=liveTracks.get(id);
+ const id=p.guildId;
+ if(restoring.has(id))return;
+ const last=liveTracks.get(id);
  if(!last||closing||last.stopping)return;
  clearTimeout(last.timer);
  last.timer=setTimeout(async()=>{

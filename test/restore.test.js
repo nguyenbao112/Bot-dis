@@ -1,5 +1,14 @@
-import test from 'node:test';import assert from 'node:assert/strict';import {restoreTrack,resumeSource,resumeAfterDeploy} from '../src/restore.js';
+import test from 'node:test';import assert from 'node:assert/strict';import {restoreTrack,resumeSource,resumeAfterDeploy,waitForAudio} from '../src/restore.js';
 const track={requestedBy:'a',source:'soundcloud',url:'https://soundcloud.com/a/b',duration:2500000};
+test('wait for actual audio progress, not just an accepted play request',async()=>{
+ const p={currentTrack:track,currentResource:{playbackDuration:0}};
+ const pending=waitForAudio(p,track.url,{timeoutMs:100,intervalMs:2});
+ setTimeout(()=>{p.currentResource.playbackDuration=20},8);
+ assert.equal(await pending,true);
+ assert.equal(await waitForAudio(p,'https://example.org/other',{timeoutMs:30,intervalMs:2}),false);
+ p.currentResource.playbackDuration=0;
+ assert.equal(await waitForAudio(p,track.url,{timeoutMs:8,intervalMs:2}),false);
+});
 test('restart without 24/7 only resumes a saved actively playing track',()=>{
  const active={resumeOnDeploy:true,current:track,paused:false};
  assert.equal(resumeAfterDeploy(active),true);

@@ -4,6 +4,15 @@ import {randomUUID} from "node:crypto";
 // SoundCloud client's native ms seek on the first request, not play + seek.
 const pending=new Map();
 export function resumeAfterDeploy(data){return Boolean(data?.resumeOnDeploy&&data?.current?.requestedBy&&!data?.paused)}
+export async function waitForAudio(p,url,{timeoutMs=12000,intervalMs=250}={}){
+ const deadline=Date.now()+Math.max(0,timeoutMs);
+ while(true){
+  if(p.currentTrack?.url!==url)return false;
+  if(Number(p.currentResource?.playbackDuration)>0)return true;
+  if(Date.now()>=deadline)return false;
+  await new Promise(resolve=>setTimeout(resolve,Math.min(intervalMs,Math.max(1,deadline-Date.now()))));
+ }
+}
 export function resumeSource(plugin){
  const normal=plugin.getStream.bind(plugin);
  plugin.getStream=async function(track,signal){
