@@ -1,5 +1,13 @@
-import test from 'node:test';import assert from 'node:assert/strict';import {restoreTrack,resumeSource} from '../src/restore.js';
+import test from 'node:test';import assert from 'node:assert/strict';import {restoreTrack,resumeSource,resumeAfterDeploy} from '../src/restore.js';
 const track={requestedBy:'a',source:'soundcloud',url:'https://soundcloud.com/a/b',duration:2500000};
+test('restart without 24/7 only resumes a saved actively playing track',()=>{
+ const active={resumeOnDeploy:true,current:track,paused:false};
+ assert.equal(resumeAfterDeploy(active),true);
+ assert.equal(resumeAfterDeploy({...active,paused:true}),false);
+ assert.equal(resumeAfterDeploy({...active,current:null}),false);
+ assert.equal(resumeAfterDeploy({...active,current:{...track,requestedBy:null}}),false);
+ assert.equal(resumeAfterDeploy({...active,resumeOnDeploy:false}),false);
+});
 test('restore at 25:30 requests SoundCloud once; replay starts normally',async()=>{
  const calls=[];const sc=resumeSource({getStream(){calls.push('normal')},ensureReady(){},client:{downloadTrack(url,opt){calls.push(opt.seek);return {}}}});
  const p={bus:{querySync:()=>({track,setPlaybackOffset:n=>calls.push(n)})},async play(t){this.currentTrack=t;await sc.getStream({...t});return true},seek:assert.fail,pause:()=>calls.push('pause')};

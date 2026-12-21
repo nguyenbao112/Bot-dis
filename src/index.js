@@ -6,7 +6,7 @@ import {voiceExit} from './voice-exit.js';
 import {roomRequests,roomBlock,followRoom,RoomError,retryDisposedConnect} from './room.js';
 import {paceEncoder} from './opus-batch.js';
 import {connectSaved,errorTag,handoff,savedRoom} from './handoff.js';
-import {resumeSource,restoreTrack} from './restore.js';
+import {resumeSource,restoreTrack,resumeAfterDeploy} from './restore.js';
 import {cancelSegment} from './segment.js';
 import {setStyle,voiceLabels} from './appearance.js';
 import {unattended,cooldown} from './smart.js';
@@ -298,7 +298,7 @@ manager.on('trackStart',async(p,t)=>{
   liveTracks.set(id,{title:t?.title,channel});
   syncLabel(id,true);
   if(!restoring.has(id)&&client.guilds.cache.get(id)?.members.me?.voice.serverMute)handleMute(p,true);
-  if(!restoring.has(id))void persist(id);
+  if(!restoring.has(id))void persist(id,{resumeOnDeploy:false});
   if(!channel||!t)return;
   const fixed=board.channel(id)?.id===channel.id;
   const state={fixed}; panels.set(id,state);
@@ -407,17 +407,19 @@ async function preferences(p,data){
 }
 async function restoreMusic(){
  for(const [id,data] of music.rows){
-  if(manager.get(id)||(!data.keep&&!client.guilds.cache.has(id)))continue;
+  const resumeActive=resumeAfterDeploy(data),recover=data.keep===true||resumeActive;
+  if(manager.get(id)||(!recover&&!client.guilds.cache.has(id)))continue;
   audioSettings.set(id,data.audio||{});
   if(data.board)void board.reset(id);
-  if(!data.keep){console.log(`[Restore] ${id} keep=off`);continue}
-  const state=session(id);state.keep=true;state.cancelRestore=false;
+  if(!recover){console.log(`[Restore] ${id} keep=off no-active-track`);continue}
+  const state=session(id);state.keep=data.keep===true;state.cancelRestore=false;
 
   restoring.add(id);
   let stage="lookup";
   const start=Date.now(),mark=stage=>console.log(`[Restore] ${id} ${stage} +${Date.now()-start}ms`);
+  if(resumeActive&&!state.keep)mark('resume-after-deploy keep=off');
   try{
-   const eligible=()=>!closing&&state.keep&&!state.cancelRestore&&sessions.get(id)===state&&!manager.get(id);
+   const eligible=()=>!closing&&(state.keep||resumeActive)&&!state.cancelRestore&&sessions.get(id)===state&&!manager.get(id);
    const voice=await savedRoom(client,id,data.homeVoice||data.voice,eligible,mark);
    if(!voice||!eligible())continue;
    stage='create';
@@ -425,7 +427,7 @@ async function restoreMusic(){
    const text=client.channels.cache.get(data.text);
    if(text?.guildId===id){p.textChannel=text;p.textChannelId=text.id}
    stage='connect';state.joining=true;
-   const valid=()=>!closing&&state.keep&&!state.cancelRestore&&sessions.get(id)===state&&manager.get(id)===p;
+   const valid=()=>!closing&&(state.keep||resumeActive)&&!state.cancelRestore&&sessions.get(id)===state&&manager.get(id)===p;
    const conn=await connectSaved({player:p,channel:voice,valid,mark});
    if(!conn||!valid()){mark('cancelled');return}
    state.joining=false;state.failedJoin=false;
@@ -436,6 +438,7 @@ async function restoreMusic(){
    stage="track";
    if(data.current && data.current.requestedBy){
     await restoreTrack(p,data,mark);
+    if(resumeActive&&p.currentTrack?.url===data.current.url){await music.save(id,{resumeOnDeploy:false});mark('resume-marker-cleared')}
     if(!data.paused){
      const timer=setInterval(()=>{
       if(manager.get(id)!==p||p.currentTrack?.url!==data.current.url||Date.now()-start>180000)return clearInterval(timer);
@@ -964,6 +967,19 @@ async function shutdown(){
   clearInterval(audioMonitor);
   loop.disable();
   server.close();
+  // Save the exact live track/position before Render retires this process. A playing track
+  // can be resumed once after deploy even when persistent 24/7 retention is disabled.
+  const snapshots=[];
+  for(const [id,state] of sessions){
+    const p=manager.get(id);if(!p)continue;
+    const active=Boolean(p.currentTrack?.requestedBy&&!p.isPaused);
+    snapshots.push(persist(id,{resumeOnDeploy:active}));
+  }
+  if(snapshots.length){
+    const timeout=new Promise(resolve=>{const t=setTimeout(()=>resolve(false),7500);t.unref?.()});
+    const saved=await Promise.race([Promise.all(snapshots).then(()=>true),timeout]);
+    console.log(`[Shutdown] playback snapshot ${saved?'saved':'timed out'}`);
+  }
   // Render can overlap two processes. The retiring one must not kick its replacement.
   for(const [id,state] of sessions)if(state.keep){
     try{handoff(manager.get(id))}catch(e){console.warn('[Voice] handoff',errorTag(e))}

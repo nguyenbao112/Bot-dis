@@ -3,6 +3,7 @@ import {randomUUID} from "node:crypto";
 // ZiPlayer 1.0.5 does not expose an initial offset on play(). Use the
 // SoundCloud client's native ms seek on the first request, not play + seek.
 const pending=new Map();
+export function resumeAfterDeploy(data){return Boolean(data?.resumeOnDeploy&&data?.current?.requestedBy&&!data?.paused)}
 export function resumeSource(plugin){
  const normal=plugin.getStream.bind(plugin);
  plugin.getStream=async function(track,signal){
