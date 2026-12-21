@@ -32,20 +32,33 @@ export async function filter(p,name){
     // ZiPlayer 1.0.5 clearFilters/applyFilter each force a restart at zero.
     // Stage one preset and refresh once using the current millisecond offset.
     if(p.currentTrack.isLive)return '❌ Không đổi hiệu ứng giữa livestream.';
-    const ms=p.getTime().current;
-    if(!Number.isFinite(ms)||ms<0||!Array.isArray(f.activeFilters)||typeof p.refreshPlayerResource!=='function')return '❌ Không thể giữ vị trí bài này.';
+    if(!Array.isArray(f.activeFilters)||typeof p.refreshPlayerResource!=='function')return '❌ Không thể giữ vị trí bài này.';
     const preset=target&&(studio(target)??f.getAvailableFilters?.().find(x=>x.name===target));
     if(target&&!preset)return '❌ Hiệu ứng chưa được hỗ trợ.';
-    const old=f.activeFilters,next=target?[preset]:[];
+    const old=f.activeFilters,next=target?[preset]:[],wasPlaying=Boolean(p.isPlaying&&!p.isPaused);
     switching.add(p);
+    let pausedForFilter=false,message='❌ Không thể đổi hiệu ứng ở vị trí hiện tại.';
     try{
+      if(wasPlaying){
+        if(typeof p.pause!=='function'||!await p.pause())throw Error('Pause failed');
+        pausedForFilter=true;
+      }
+      const ms=p.getTime().current;
+      if(!Number.isFinite(ms)||ms<0)throw Error('Invalid position');
       f.activeFilters=next;
       if(!await p.refreshPlayerResource(Math.floor(ms)))throw Error('Refresh failed');
-      return `🎛️ Âm thanh: **${name}**`;
+      message=`🎛️ Âm thanh: **${name}**`;
     }catch{
       if(f.activeFilters===next)f.activeFilters=old;
-      return '❌ Không thể đổi hiệu ứng ở vị trí hiện tại.';
-    }finally{switching.delete(p)}
+    }finally{
+      if(pausedForFilter){
+        let resumed=false;
+        try{resumed=await p.resume?.()===true}catch{}
+        if(!resumed)message='⚠️ Đã đổi hiệu ứng nhưng không phát lại được. Dùng `B.resume` để tiếp tục.';
+      }
+      switching.delete(p);
+    }
+    return message;
   }
   if(f.getFilterString() && !await f.clearFilters())return '❌ Không thể gỡ bộ lọc cũ.';
   if(target && !await restoreEQ(f,target))return '❌ Không thể áp dụng bộ lọc.';
