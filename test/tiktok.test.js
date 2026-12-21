@@ -15,5 +15,26 @@ test('full 60-minute audio-only CDN stream opens with anonymous TikTok cookies',
  const p=new TikTokPlugin(),t=(await p.search(short,'u')).tracks[0],s=await p.getStream(t);assert.equal(s.track.duration,3594_000);assert.match(s.metadata.contentType,/video\/mp4|audio\/mp4/);
  const chunk=await new Promise((resolve,reject)=>{s.stream.once('data',b=>{s.stream.destroy();resolve(b)});s.stream.once('error',reject);setTimeout(()=>reject(Error('No TikTok audio data')),12000).unref()});assert.ok(chunk.length>0);
 });
+test('resumes a TikTok audio stream after a premature CDN close without replaying earlier bytes',async()=>{
+ const original=globalThis.fetch,videoId='7716047799544024340',pageUrl=`https://www.tiktok.com/@test/video/${videoId}`,mediaUrl='https://example.tiktokcdn.com/media-audio-test/audio.mp4';
+ const html=`<script id="__UNIVERSAL_DATA_FOR_REHYDRATION__">${JSON.stringify({__DEFAULT_SCOPE__:{'webapp.video-detail':{itemInfo:{itemStruct:{id:videoId,desc:'Test long audio',video:{duration:3600,bitrateAudioInfo:[{Bitrate:96000,AudioDataSize:6,UrlList:{MainUrl:mediaUrl}}]}}}}}})}</script>`;
+ let mediaCalls=0,pageCalls=0,rangeHeader;
+ const response=(body,status,headers,url)=>{const r=new Response(body,{status,headers});Object.defineProperty(r,'url',{value:url});return r};
+ globalThis.fetch=async(input,init={})=>{
+  if(String(input).includes('tiktok.com/@test/video/')){pageCalls++;return response(html,200,{'content-type':'text/html'},pageUrl)}
+  mediaCalls++;
+  const headers=new Headers(init.headers);rangeHeader=headers.get('range');
+  if(mediaCalls===1){
+   const body=new ReadableStream({start(controller){controller.enqueue(Uint8Array.from([1,2,3]));setTimeout(()=>controller.error(Error('simulated CDN disconnect')),25)}});
+   return response(body,200,{'content-type':'audio/mp4','content-length':'6'},mediaUrl);
+  }
+  return response(Uint8Array.from([4,5,6]),206,{'content-type':'audio/mp4','content-length':'3','content-range':'bytes 3-5/6'},mediaUrl);
+ };
+ try{
+  const p=new TikTokPlugin(),track=(await p.search(pageUrl,'user')).tracks[0],s=await p.getStream(track),chunks=[];
+  for await(const chunk of s.stream)chunks.push(chunk);
+  assert.deepEqual([...Buffer.concat(chunks)],[1,2,3,4,5,6]);assert.equal(pageCalls,3);assert.equal(mediaCalls,2);assert.equal(rangeHeader,'bytes=3-');
+ }finally{globalThis.fetch=original}
+});
 test('untrusted media URL is rejected before request',async()=>{const original=globalThis.fetch;globalThis.fetch=async()=>{throw Error('unexpected network')};try{const p=new TikTokPlugin();await assert.rejects(p.getStream({source:'tiktok',url:'https://www.tiktok.com/@x/video/1234567890',metadata:{videoId:'1234567890'}}),/invalid|public video|unexpected network/i)}finally{globalThis.fetch=original}});
 test('TikTok failures cannot fall back to a different plugin',async()=>{const t={source:'tiktok',url:'https://vt.tiktok.com/ZSGgQRdTS/'};const other=protectVideo({getStream:()=>1,getFallback:()=>2});assert.equal(await other.getStream(t),null);assert.equal(await other.getFallback(t),null);const primary=protectVideo({getStream:()=>3,getFallback:()=>4},true);assert.equal(await primary.getFallback(t),null);assert.equal(await primary.getStream(t),3)});

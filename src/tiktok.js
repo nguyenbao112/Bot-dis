@@ -30,10 +30,56 @@ async function pageData(input){
 function mediaSource(item){
  const choices=(item.video?.bitrateAudioInfo||[]).filter(x=>trustedAudioUrl(x.UrlList?.MainUrl));
  choices.sort((a,b)=>(b.Bitrate||0)-(a.Bitrate||0));
- if(choices[0]?.UrlList?.MainUrl)return {url:choices[0].UrlList.MainUrl,kind:'audio'};
- const video=item.video?.playAddr;
- if(trustedAudioUrl(video))return {url:video,kind:'video'};
+  if(choices[0]?.UrlList?.MainUrl)return {url:choices[0].UrlList.MainUrl,kind:'audio',expectedSize:Number(choices[0].AudioDataSize)||undefined};
+  const video=item.video?.playAddr;
+  if(trustedAudioUrl(video))return {url:video,kind:'video',expectedSize:Number(item.video?.size)||undefined};
  return null;
+}
+async function openMedia(media,pageUrl,cookies,signal,offset=0){
+ const headers={'user-agent':ua,'referer':new URL(pageUrl).origin+'/','accept':'*/*',...(cookies?{cookie:cookies}:{}),...(offset?{range:`bytes=${offset}-`}:{})};
+ const controller=new AbortController();
+ const timeout=setTimeout(()=>controller.abort(Error('TikTok audio connection timed out')),15000);timeout.unref?.();
+ const onAbort=()=>controller.abort(signal.reason||Error('Aborted'));
+ signal?.addEventListener('abort',onAbort,{once:true});
+ try{
+  const response=await fetch(media.url,{redirect:'follow',headers,signal:controller.signal});
+  clearTimeout(timeout);
+  if(!response.ok)throw Error(`TikTok audio HTTP ${response.status}`);
+  if(!trustedAudioUrl(response.url)){await response.body?.cancel();throw Error('TikTok audio redirected off-site')}
+  if(!response.body)throw Error('TikTok returned an empty audio stream');
+  const contentRange=/^bytes (\d+)-(\d+)\/(\d+|\*)$/i.exec(response.headers.get('content-range')||'');
+  if(offset){
+   if(response.status!==206||!contentRange||Number(contentRange[1])!==offset){await response.body.cancel();throw Error('TikTok audio range resume was rejected')}
+  }
+  const total=Number(contentRange?.[3])||Number(response.headers.get('content-length'))+offset||media.expectedSize;
+  return {response,total};
+ }catch(e){clearTimeout(timeout);throw e}
+ finally{signal?.removeEventListener('abort',onAbort)}
+}
+function resumedAudioStream(firstResponse,total,track,videoId,signal){
+ async function* chunks(){
+  let response=firstResponse,expected=total,offset=0,retries=0;
+  while(true){
+   try{
+    for await(const value of response.body){const chunk=Buffer.from(value);offset+=chunk.length;yield chunk;}
+    if(!expected||offset>=expected)return;
+    throw Error(`TikTok audio ended early (${offset}/${expected} bytes)`);
+   }catch(error){
+    await response.body?.cancel().catch(()=>{});
+    if(signal?.aborted)throw signal.reason||error;
+    if(!expected||offset>=expected||retries>=2)throw error;
+    retries++;
+    const {item,pageUrl,cookies}=await pageData(track.url);
+    if(String(item.id)!==videoId)throw Error('TikTok video changed during audio resume');
+    const media=mediaSource(item);
+    if(!media)throw Error('TikTok audio stream unavailable during resume');
+    const next=await openMedia(media,pageUrl,cookies,signal,offset);
+    response=next.response;
+    expected=next.total||expected;
+   }
+  }
+ }
+ return Readable.from(chunks());
 }
 function titleOf(item){return String(item.desc||item.music?.title||'TikTok audio').replace(/[\r\n@`*_~|<>]/g,' ').trim().slice(0,180)||'TikTok audio'}
 export class TikTokPlugin{
@@ -58,22 +104,14 @@ export class TikTokPlugin{
   const {item,pageUrl,cookies}=await pageData(track.url);
   const media=mediaSource(item);
   if(!media||String(item.id)!==String(track.metadata?.videoId))throw Error('TikTok video audio stream unavailable');
-  const controller=new AbortController();
-  const timeout=setTimeout(()=>controller.abort(Error('TikTok audio connection timed out')),15000);timeout.unref?.();
-  const onAbort=()=>controller.abort(signal.reason||Error('Aborted'));
-  signal?.addEventListener('abort',onAbort,{once:true});
-  let r;
-  try{
-   r=await fetch(media.url,{redirect:'follow',headers:{'user-agent':ua,'referer':new URL(pageUrl).origin+'/','accept':'*/*',...(cookies?{cookie:cookies}:{})},signal:controller.signal});
-   clearTimeout(timeout);
-   if(!r.ok)throw Error(`TikTok audio HTTP ${r.status}`);
-   if(!trustedAudioUrl(r.url)){await r.body?.cancel();throw Error('TikTok audio redirected off-site')}
-   if(!r.body)throw Error('TikTok returned an empty full-video audio stream');
-  }catch(e){clearTimeout(timeout);signal?.removeEventListener('abort',onAbort);throw e}
-  const stream=Readable.fromWeb(r.body);
-  signal?.addEventListener('abort',()=>stream.destroy(signal.reason||Error('Aborted')),{once:true});
-  stream.once('close',()=>{signal?.removeEventListener('abort',onAbort);if(!signal?.aborted)r.body?.cancel().catch(()=>{})});
-  return {stream,type:'arbitrary',track,metadata:{...track.metadata,streamKind:media.kind,contentType:r.headers.get('content-type'),videoDuration:track.duration}};
+  const opened=await openMedia(media,pageUrl,cookies,signal);
+  const stream=resumedAudioStream(opened.response,opened.total||media.expectedSize,track,String(item.id),signal);
+  if(signal){
+   const onAbort=()=>stream.destroy(signal.reason||Error('Aborted'));
+   signal.addEventListener('abort',onAbort,{once:true});
+   stream.once('close',()=>signal.removeEventListener('abort',onAbort));
+  }
+  return {stream,type:'arbitrary',track,metadata:{...track.metadata,streamKind:media.kind,contentType:opened.response.headers.get('content-type'),videoDuration:track.duration}};
  }
  async getFallback(){return null}
 }
