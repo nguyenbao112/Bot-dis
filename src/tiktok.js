@@ -17,7 +17,9 @@ export function isTikTokUrl(input){
 async function pageData(input){
  const r=await fetch(input,{redirect:'follow',headers:{'user-agent':ua,'accept':'text/html'},signal:AbortSignal.timeout(12000)});
  if(!r.ok)throw Error(`TikTok HTTP ${r.status}`);
- if(!hostAllowed(new URL(r.url).hostname.toLowerCase(),['tiktok.com']))throw Error('TikTok short link redirected off-site');
+ const finalUrl=new URL(r.url);
+ if(!hostAllowed(finalUrl.hostname.toLowerCase(),['tiktok.com']))throw Error('TikTok short link redirected off-site');
+ if(/\/photo\/\d+/i.test(finalUrl.pathname))throw Error('TikTok photo/slideshow posts are not supported; only video posts can be played');
  const len=Number(r.headers.get('content-length')||0);if(len>htmlMax)throw Error('TikTok page too large');
  const html=await r.text();if(html.length>htmlMax)throw Error('TikTok page too large');
  const raw=/<script[^>]+id=["']__UNIVERSAL_DATA_FOR_REHYDRATION__["'][^>]*>([\s\S]*?)<\/script>/i.exec(html)?.[1];

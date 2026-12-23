@@ -10,6 +10,10 @@ test('original-sound TikTok with no separate audio track falls back to video str
  const child=spawn(ffmpeg,['-hide_banner','-loglevel','error','-i','pipe:0','-map','0:a:0','-vn','-t','1','-f','null','-']);let err='';child.stderr.on('data',x=>err+=x);child.stdin.on('error',e=>{if(e.code!=='EPIPE')err+=e.message});child.once('close',()=>s.stream.destroy());s.stream.pipe(child.stdin);const code=await new Promise((resolve,reject)=>{child.once('error',reject);child.once('close',resolve)});assert.equal(code,0,err.slice(0,300));
 });
 test('no text search or off-site redirects',async()=>{const p=new TikTokPlugin();assert.deepEqual(await p.search('Bạc Phận','u'),{tracks:[]});const original=globalThis.fetch;globalThis.fetch=async()=>{const r=new Response('x',{status:200,headers:{'content-type':'text/html'}});Object.defineProperty(r,'url',{value:'https://www.tiktok.com/'});return r};try{await assert.rejects(p.search(short,'u'),/public video data/)}finally{globalThis.fetch=original}});
+test('rejects photo/slideshow links with a clear unsupported-type reason',async()=>{
+ const original=globalThis.fetch;globalThis.fetch=async()=>{const r=new Response('',{status:200,headers:{'content-type':'text/html'}});Object.defineProperty(r,'url',{value:'https://www.tiktok.com/@user/photo/7722003915029368082'});return r};
+ try{await assert.rejects(new TikTokPlugin().search(short,'u'),/photo\/slideshow posts are not supported/i)}finally{globalThis.fetch=original}
+});
 test('play link resolves only TikTok track and refuses another provider',async()=>{const plugin=new TikTokPlugin(),r=await request({search:(q,o)=>plugin.search(q,o.requestedBy),play:async t=>t.source==='tiktok'},short,'u');assert.equal(r.track.source,'tiktok');assert.equal(r.track.duration,3594_000)});
 test('full 60-minute audio-only CDN stream opens with anonymous TikTok cookies',async()=>{
  const p=new TikTokPlugin(),t=(await p.search(short,'u')).tracks[0],s=await p.getStream(t);assert.equal(s.track.duration,3594_000);assert.match(s.metadata.contentType,/video\/mp4|audio\/mp4/);

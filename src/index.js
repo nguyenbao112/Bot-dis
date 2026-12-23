@@ -837,7 +837,12 @@ const loaded=install(client,async (msg,command,query) => {
         } catch (error) {
           if(sourceMode==='youtube'||sourceMode==='soundcloud')return update({content:`❌ Không tải được bài từ ${sourceMode==='youtube'?'YouTube':'SoundCloud'}. Thử tên khác hoặc dùng /search.`});
           if(mix)return update({content:'❌ Không tải được Mix có đúng bài mở đầu. Gửi lại link và chọn Phát một bài nhé.'});
-          if(isTikTokUrl(query))return update({content:'❌ TikTok không cho bot lấy âm thanh của link này. Thử video công khai khác; bot không đổi sang bài khác.'});
+          if(isTikTokUrl(query)){
+            const reason=String(error?.message??error);
+            console.warn(`[TikTok] Resolve failed: ${reason.slice(0,180)}`);
+            if(/photo\/slideshow posts are not supported/i.test(reason))return update({content:'❌ Link này mở thành bài ảnh/slideshow TikTok (`/photo/`), Bot-dis hiện chỉ phát được bài video (`/video/`). Gửi link video TikTok công khai nhé.'});
+            return update({content:'❌ Bot chưa lấy được dữ liệu video TikTok từ link này. Kiểm tra video còn công khai, rồi thử lại hoặc gửi link video đầy đủ; bot không tự đổi sang bài khác.'});
+          }
           if(youtubeId(query)&&!['sc','scplay'].includes(command))return update({content:'❌ Không tải được đúng video YouTube. Mình không tự đổi sang bài khác. Thử lại sau hoặc dùng `B.sc tên bài`.'});
           console.error('PLAY ERROR',error?.code,String(error?.message??error).slice(0,180));
           return update({ content: "❌ Không tải được nguồn nhạc. Thử `/soundcloud` kèm tên bài thay vì link YouTube." });
