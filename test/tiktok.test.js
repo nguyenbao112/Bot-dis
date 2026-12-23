@@ -10,6 +10,12 @@ test('original-sound TikTok with no separate audio track falls back to video str
  const child=spawn(ffmpeg,['-hide_banner','-loglevel','error','-i','pipe:0','-map','0:a:0','-vn','-t','1','-f','null','-']);let err='';child.stderr.on('data',x=>err+=x);child.stdin.on('error',e=>{if(e.code!=='EPIPE')err+=e.message});child.once('close',()=>s.stream.destroy());s.stream.pipe(child.stdin);const code=await new Promise((resolve,reject)=>{child.once('error',reject);child.once('close',resolve)});assert.equal(code,0,err.slice(0,300));
 });
 test('no text search or off-site redirects',async()=>{const p=new TikTokPlugin();assert.deepEqual(await p.search('Bạc Phận','u'),{tracks:[]});const original=globalThis.fetch;globalThis.fetch=async()=>{const r=new Response('x',{status:200,headers:{'content-type':'text/html'}});Object.defineProperty(r,'url',{value:'https://www.tiktok.com/'});return r};try{await assert.rejects(p.search(short,'u'),/public post metadata/)}finally{globalThis.fetch=original}});
+test('surfaces TikTok regional restriction instead of generic metadata error',async()=>{
+ const original=globalThis.fetch,url='https://www.tiktok.com/@user/video/7720974485335149830';
+ const html=`<script id="__UNIVERSAL_DATA_FOR_REHYDRATION__">${JSON.stringify({__DEFAULT_SCOPE__:{'webapp.video-detail':{statusCode:10231,statusMsg:'cross_border_violation'}}})}</script>`;
+ globalThis.fetch=async()=>{const r=new Response(html,{status:200,headers:{'content-type':'text/html'}});Object.defineProperty(r,'url',{value:url});return r};
+ try{await assert.rejects(new TikTokPlugin().search(url,'u'),/cross_border_violation.*server region/i)}finally{globalThis.fetch=original}
+});
 test('plays photo/slideshow audio from the signed public TikTok embed endpoint',async()=>{
  const original=globalThis.fetch,id='7722003915029368082',pageUrl=`https://www.tiktok.com/@user/photo/${id}`,mediaUrl='https://v16m.tiktokcdn-us.com/audio/test.mp4';let apiCalls=0,mediaCalls=0;
  const response=(body,status,headers,url)=>{const r=new Response(body,{status,headers});Object.defineProperty(r,'url',{value:url});return r};

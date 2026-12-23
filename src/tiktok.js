@@ -37,7 +37,9 @@ async function pageData(input){
  const len=Number(r.headers.get('content-length')||0);if(len>htmlMax)throw Error('TikTok page too large');
  const html=await r.text();if(html.length>htmlMax)throw Error('TikTok page too large');
  const raw=/<script[^>]+id=["']__UNIVERSAL_DATA_FOR_REHYDRATION__["'][^>]*>([\s\S]*?)<\/script>/i.exec(html)?.[1];
- let item;try{item=JSON.parse(raw||'')?.__DEFAULT_SCOPE__?.['webapp.video-detail']?.itemInfo?.itemStruct}catch{}
+ let detail;try{detail=JSON.parse(raw||'')?.__DEFAULT_SCOPE__?.['webapp.video-detail']}catch{}
+ let item=detail?.itemInfo?.itemStruct;
+ if(!item&&/cross[_ -]?border[_ -]?violation/i.test(String(detail?.statusMsg||'')))throw Error('TikTok cross_border_violation: this post is restricted in the server region');
  if(!item||!/^\d{10,25}$/.test(itemId(item))){
   const postId=/(?:\/video\/|\/photo\/)(\d+)/i.exec(finalUrl.pathname)?.[1];
   if(!postId)throw Error('TikTok public post metadata is unavailable');

@@ -840,6 +840,7 @@ const loaded=install(client,async (msg,command,query) => {
           if(isTikTokUrl(query)){
             const reason=String(error?.message??error);
             console.warn(`[TikTok] Resolve failed: ${reason.slice(0,180)}`);
+            if(/cross_border_violation/i.test(reason))return update({content:'❌ TikTok đang giới hạn bài này theo khu vực của máy chủ bot. Bot không thể lấy âm thanh từ link này ở vùng hiện tại; hãy dùng bài công khai không bị giới hạn khu vực.'});
             return update({content:'❌ Bot chưa lấy được dữ liệu âm thanh TikTok từ link này. Kiểm tra bài còn công khai, rồi thử lại; bot không tự đổi sang bài khác.'});
           }
           if(youtubeId(query)&&!['sc','scplay'].includes(command))return update({content:'❌ Không tải được đúng video YouTube. Mình không tự đổi sang bài khác. Thử lại sau hoặc dùng `B.sc tên bài`.'});
