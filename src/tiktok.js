@@ -14,18 +14,35 @@ export function isTikTokUrl(input){
  try{const u=new URL(input);return u.protocol==='https:'&&hostAllowed(u.hostname.toLowerCase(),['tiktok.com','vt.tiktok.com','vm.tiktok.com'])}
  catch{return false}
 }
+function itemId(item){return String(item?.id_str||item?.id||'')}
+async function playerItem(id){
+ const embedUrl=`https://www.tiktok.com/embed/v2/${encodeURIComponent(id)}`;
+ const page=await fetch(embedUrl,{redirect:'follow',headers:{'user-agent':ua,'accept':'text/html'},signal:AbortSignal.timeout(12000)});
+ if(!page.ok||!hostAllowed(new URL(page.url).hostname.toLowerCase(),['tiktok.com']))throw Error(`TikTok embed HTTP ${page.status}`);
+ const html=await page.text();if(html.length>htmlMax)throw Error('TikTok embed page too large');
+ const token=/["']embedToken["']\s*:\s*["']([^"']+)["']/i.exec(html)?.[1];
+ if(!token||token.length>4096||/[\r\n]/.test(token))throw Error('TikTok embed token unavailable');
+ const api=new URL('https://www.tiktok.com/player/api/v1/items');api.searchParams.set('item_ids',id);
+ const response=await fetch(api,{redirect:'follow',headers:{'user-agent':ua,'accept':'application/json','referer':embedUrl,'x-tt-embed-token':token},signal:AbortSignal.timeout(12000)});
+ if(!response.ok||!hostAllowed(new URL(response.url).hostname.toLowerCase(),['tiktok.com']))throw Error(`TikTok embed data HTTP ${response.status}`);
+ const data=await response.json(),item=data.items?.find(x=>itemId(x)===id);
+ if(!item)throw Error(`TikTok post metadata unavailable (${data.status_msg||data.status_code||'empty response'})`);
+ return item;
+}
 async function pageData(input){
  const r=await fetch(input,{redirect:'follow',headers:{'user-agent':ua,'accept':'text/html'},signal:AbortSignal.timeout(12000)});
  if(!r.ok)throw Error(`TikTok HTTP ${r.status}`);
  const finalUrl=new URL(r.url);
  if(!hostAllowed(finalUrl.hostname.toLowerCase(),['tiktok.com']))throw Error('TikTok short link redirected off-site');
- if(/\/photo\/\d+/i.test(finalUrl.pathname))throw Error('TikTok photo/slideshow posts are not supported; only video posts can be played');
  const len=Number(r.headers.get('content-length')||0);if(len>htmlMax)throw Error('TikTok page too large');
  const html=await r.text();if(html.length>htmlMax)throw Error('TikTok page too large');
  const raw=/<script[^>]+id=["']__UNIVERSAL_DATA_FOR_REHYDRATION__["'][^>]*>([\s\S]*?)<\/script>/i.exec(html)?.[1];
- if(!raw)throw Error('TikTok did not expose public video data');
- let item;try{item=JSON.parse(raw)?.__DEFAULT_SCOPE__?.['webapp.video-detail']?.itemInfo?.itemStruct}catch{}
- if(!item||!/^[0-9]{10,25}$/.test(String(item.id||'')))throw Error('TikTok public video metadata is unavailable');
+ let item;try{item=JSON.parse(raw||'')?.__DEFAULT_SCOPE__?.['webapp.video-detail']?.itemInfo?.itemStruct}catch{}
+ if(!item||!/^\d{10,25}$/.test(itemId(item))){
+  const postId=/(?:\/video\/|\/photo\/)(\d+)/i.exec(finalUrl.pathname)?.[1];
+  if(!postId)throw Error('TikTok public post metadata is unavailable');
+  item=await playerItem(postId);
+ }
  const cookies=(r.headers.getSetCookie?.()||[]).map(x=>x.split(';',1)[0]).filter(x=>/^(ttwid|tt_chain_token|tt_csrf_token|msToken)=/.test(x)).join('; ');
  return {item,pageUrl:r.url,cookies};
 }
@@ -35,6 +52,8 @@ function mediaSource(item){
   if(choices[0]?.UrlList?.MainUrl)return {url:choices[0].UrlList.MainUrl,kind:'audio',expectedSize:Number(choices[0].AudioDataSize)||undefined};
   const video=item.video?.playAddr;
   if(trustedAudioUrl(video))return {url:video,kind:'video',expectedSize:Number(item.video?.size)||undefined};
+  const embedded=item.video_info?.url_list?.find(trustedAudioUrl);
+  if(embedded)return {url:embedded,kind:'audio',expectedSize:Number(item.video_info?.size)||undefined};
  return null;
 }
 async function openMedia(media,pageUrl,cookies,signal,offset=0){
@@ -72,7 +91,7 @@ function resumedAudioStream(firstResponse,total,track,videoId,signal){
     if(!expected||offset>=expected||retries>=2)throw error;
     retries++;
     const {item,pageUrl,cookies}=await pageData(track.url);
-    if(String(item.id)!==videoId)throw Error('TikTok video changed during audio resume');
+    if(itemId(item)!==videoId)throw Error('TikTok post changed during audio resume');
     const media=mediaSource(item);
     if(!media)throw Error('TikTok audio stream unavailable during resume');
     const next=await openMedia(media,pageUrl,cookies,signal,offset);
@@ -93,10 +112,11 @@ export class TikTokPlugin{
   const {item,pageUrl}=await pageData(query.trim());
   const media=mediaSource(item);
   if(!media)throw Error('TikTok video audio stream is unavailable');
-  const videoSeconds=Number(item.video?.duration||0);
-  if(!Number.isFinite(videoSeconds)||videoSeconds<=0)throw Error('TikTok video duration is unavailable');
-  const author=String(item.author?.nickname||item.author?.uniqueId||'TikTok').slice(0,80);
-  return {tracks:[{id:String(item.id),title:titleOf(item),url:pageUrl,duration:videoSeconds*1000,requestedBy,source:this.name,isLive:false,metadata:{author:{name:author},videoId:String(item.id),musicTitle:String(item.music?.title||''),musicClipDuration:Number(item.music?.duration||0)*1000,streamKind:media.kind,source:'tiktok'}}]};
+  const videoSeconds=Number(item.video?.duration||item.video_info?.duration||0);
+  if(!Number.isFinite(videoSeconds)||videoSeconds<0)throw Error('TikTok post duration is invalid');
+  const author=String(item.author?.nickname||item.author?.uniqueId||item.author_info?.nickname||item.author_info?.unique_id||'TikTok').slice(0,80);
+  const id=itemId(item);
+  return {tracks:[{id,title:titleOf(item),url:pageUrl,duration:videoSeconds*1000,requestedBy,source:this.name,isLive:false,metadata:{author:{name:author},videoId:id,musicTitle:String(item.music?.title||item.music_info?.title||''),musicClipDuration:Number(item.music?.duration||0)*1000,streamKind:media.kind,source:'tiktok'}}]};
  }
  async getStream(track,signal){
   if(track?.source!==this.name||!isTikTokUrl(track.url))throw Error('Invalid TikTok track');
@@ -105,7 +125,7 @@ export class TikTokPlugin{
   // must accompany the media request. Never persist these cookies in the track/queue.
   const {item,pageUrl,cookies}=await pageData(track.url);
   const media=mediaSource(item);
-  if(!media||String(item.id)!==String(track.metadata?.videoId))throw Error('TikTok video audio stream unavailable');
+  if(!media||itemId(item)!==String(track.metadata?.videoId))throw Error('TikTok post audio stream unavailable');
   const opened=await openMedia(media,pageUrl,cookies,signal);
   const stream=resumedAudioStream(opened.response,opened.total||media.expectedSize,track,String(item.id),signal);
   if(signal){

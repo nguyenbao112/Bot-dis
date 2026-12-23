@@ -9,10 +9,28 @@ test('original-sound TikTok with no separate audio track falls back to video str
  const s=await p.getStream(t);assert.equal(s.metadata.streamKind,'video');assert.ok(s.metadata.contentType.includes('video/mp4'));
  const child=spawn(ffmpeg,['-hide_banner','-loglevel','error','-i','pipe:0','-map','0:a:0','-vn','-t','1','-f','null','-']);let err='';child.stderr.on('data',x=>err+=x);child.stdin.on('error',e=>{if(e.code!=='EPIPE')err+=e.message});child.once('close',()=>s.stream.destroy());s.stream.pipe(child.stdin);const code=await new Promise((resolve,reject)=>{child.once('error',reject);child.once('close',resolve)});assert.equal(code,0,err.slice(0,300));
 });
-test('no text search or off-site redirects',async()=>{const p=new TikTokPlugin();assert.deepEqual(await p.search('Bạc Phận','u'),{tracks:[]});const original=globalThis.fetch;globalThis.fetch=async()=>{const r=new Response('x',{status:200,headers:{'content-type':'text/html'}});Object.defineProperty(r,'url',{value:'https://www.tiktok.com/'});return r};try{await assert.rejects(p.search(short,'u'),/public video data/)}finally{globalThis.fetch=original}});
-test('rejects photo/slideshow links with a clear unsupported-type reason',async()=>{
- const original=globalThis.fetch;globalThis.fetch=async()=>{const r=new Response('',{status:200,headers:{'content-type':'text/html'}});Object.defineProperty(r,'url',{value:'https://www.tiktok.com/@user/photo/7722003915029368082'});return r};
- try{await assert.rejects(new TikTokPlugin().search(short,'u'),/photo\/slideshow posts are not supported/i)}finally{globalThis.fetch=original}
+test('no text search or off-site redirects',async()=>{const p=new TikTokPlugin();assert.deepEqual(await p.search('Bạc Phận','u'),{tracks:[]});const original=globalThis.fetch;globalThis.fetch=async()=>{const r=new Response('x',{status:200,headers:{'content-type':'text/html'}});Object.defineProperty(r,'url',{value:'https://www.tiktok.com/'});return r};try{await assert.rejects(p.search(short,'u'),/public post metadata/)}finally{globalThis.fetch=original}});
+test('plays photo/slideshow audio from the signed public TikTok embed endpoint',async()=>{
+ const original=globalThis.fetch,id='7722003915029368082',pageUrl=`https://www.tiktok.com/@user/photo/${id}`,mediaUrl='https://v16m.tiktokcdn-us.com/audio/test.mp4';let apiCalls=0,mediaCalls=0;
+ const response=(body,status,headers,url)=>{const r=new Response(body,{status,headers});Object.defineProperty(r,'url',{value:url});return r};
+ const item={id_str:id,desc:'Slideshow soundtrack test',author_info:{nickname:'Creator'},music_info:{title:'Original sound'},image_post_info:{images:[]},video_info:{url_list:[mediaUrl]}};
+ globalThis.fetch=async(input,init={})=>{
+  const url=new URL(String(input));
+  if(url.href===short||url.href===pageUrl)return response('<html></html>',200,{'content-type':'text/html'},pageUrl);
+  if(url.pathname===`/embed/v2/${id}`)return response('<script>{"embedToken":"test-signed-token"}</script>',200,{'content-type':'text/html'},url.href);
+  if(url.pathname==='/player/api/v1/items'){
+   apiCalls++;assert.equal(url.searchParams.get('item_ids'),id);assert.equal(new Headers(init.headers).get('x-tt-embed-token'),'test-signed-token');
+   return response(JSON.stringify({items:[item]}),200,{'content-type':'application/json'},url.href);
+  }
+  if(url.href===mediaUrl){mediaCalls++;return response(Uint8Array.from([1,2,3,4]),200,{'content-type':'video/mp4','content-length':'4'},mediaUrl)}
+  throw Error(`Unexpected TikTok request: ${url.origin}${url.pathname}`);
+ };
+ try{
+  const p=new TikTokPlugin(),track=(await p.search(short,'u')).tracks[0];
+  assert.equal(track.id,id);assert.equal(track.duration,0);assert.equal(track.title,'Slideshow soundtrack test');assert.equal(track.metadata.author.name,'Creator');assert.equal(track.metadata.musicTitle,'Original sound');
+  const info=await p.getStream(track),chunks=[];for await(const chunk of info.stream)chunks.push(chunk);
+  assert.deepEqual([...Buffer.concat(chunks)],[1,2,3,4]);assert.equal(apiCalls,2);assert.equal(mediaCalls,1);
+ }finally{globalThis.fetch=original}
 });
 test('play link resolves only TikTok track and refuses another provider',async()=>{const plugin=new TikTokPlugin(),r=await request({search:(q,o)=>plugin.search(q,o.requestedBy),play:async t=>t.source==='tiktok'},short,'u');assert.equal(r.track.source,'tiktok');assert.equal(r.track.duration,3594_000)});
 test('full 60-minute audio-only CDN stream opens with anonymous TikTok cookies',async()=>{

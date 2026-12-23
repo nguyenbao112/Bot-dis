@@ -840,8 +840,7 @@ const loaded=install(client,async (msg,command,query) => {
           if(isTikTokUrl(query)){
             const reason=String(error?.message??error);
             console.warn(`[TikTok] Resolve failed: ${reason.slice(0,180)}`);
-            if(/photo\/slideshow posts are not supported/i.test(reason))return update({content:'❌ Link này mở thành bài ảnh/slideshow TikTok (`/photo/`), Bot-dis hiện chỉ phát được bài video (`/video/`). Gửi link video TikTok công khai nhé.'});
-            return update({content:'❌ Bot chưa lấy được dữ liệu video TikTok từ link này. Kiểm tra video còn công khai, rồi thử lại hoặc gửi link video đầy đủ; bot không tự đổi sang bài khác.'});
+            return update({content:'❌ Bot chưa lấy được dữ liệu âm thanh TikTok từ link này. Kiểm tra bài còn công khai, rồi thử lại; bot không tự đổi sang bài khác.'});
           }
           if(youtubeId(query)&&!['sc','scplay'].includes(command))return update({content:'❌ Không tải được đúng video YouTube. Mình không tự đổi sang bài khác. Thử lại sau hoặc dùng `B.sc tên bài`.'});
           console.error('PLAY ERROR',error?.code,String(error?.message??error).slice(0,180));
