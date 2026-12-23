@@ -54,6 +54,14 @@ export async function filter(p,name){
       if(pausedForFilter){
         let resumed=false;
         try{resumed=await p.resume?.()===true}catch{}
+        resumed ||= Boolean(p.isPlaying&&!p.isPaused);
+        if(!resumed){
+          const deadline=Date.now()+750;
+          while(Date.now()<deadline){
+            await new Promise(resolve=>setTimeout(resolve,50));
+            if(p.isPlaying&&!p.isPaused){resumed=true;break}
+          }
+        }
         if(!resumed)message='⚠️ Đã đổi hiệu ứng nhưng không phát lại được. Dùng `B.resume` để tiếp tục.';
       }
       switching.delete(p);
