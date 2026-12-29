@@ -835,7 +835,8 @@ const loaded=install(client,async (msg,command,query) => {
 
           return;
         } catch (error) {
-          if(sourceMode==='youtube'||sourceMode==='soundcloud')return update({content:`❌ Không tải được bài từ ${sourceMode==='youtube'?'YouTube':'SoundCloud'}. Thử tên khác hoặc dùng /search.`});
+          if(sourceMode==='youtube')return update({content:'⚠️ YouTube đôi khi giới hạn luồng phát từ máy chủ bot. Vì vậy video có thể mở trên điện thoại nhưng bot vẫn không phát được. Bot chưa phát bài và sẽ không tự đổi sang remix/bản khác; thử lại sau nhé.'});
+          if(sourceMode==='soundcloud')return update({content:'❌ Không tải được bài từ SoundCloud. Thử tên khác hoặc dùng /search.'});
           if(mix)return update({content:'❌ Không tải được Mix có đúng bài mở đầu. Gửi lại link và chọn Phát một bài nhé.'});
           if(isTikTokUrl(query)){
             const reason=String(error?.message??error);
@@ -843,7 +844,7 @@ const loaded=install(client,async (msg,command,query) => {
             if(/cross_border_violation/i.test(reason))return update({content:'❌ TikTok đang giới hạn bài này theo khu vực của máy chủ bot. Bot không thể lấy âm thanh từ link này ở vùng hiện tại; hãy dùng bài công khai không bị giới hạn khu vực.'});
             return update({content:'❌ Bot chưa lấy được dữ liệu âm thanh TikTok từ link này. Kiểm tra bài còn công khai, rồi thử lại; bot không tự đổi sang bài khác.'});
           }
-          if(youtubeId(query)&&!['sc','scplay'].includes(command))return update({content:'❌ Không tải được đúng video YouTube. Mình không tự đổi sang bài khác. Thử lại sau hoặc dùng `B.sc tên bài`.'});
+          if(youtubeId(query)&&!['sc','scplay'].includes(command))return update({content:'⚠️ YouTube đôi khi giới hạn luồng phát từ máy chủ bot. Vì vậy video có thể mở trên điện thoại nhưng bot vẫn không phát được. Bot chưa phát bài và sẽ không tự đổi sang remix/bản khác; thử lại sau nhé.'});
           console.error('PLAY ERROR',error?.code,String(error?.message??error).slice(0,180));
           return update({ content: "❌ Không tải được nguồn nhạc. Thử `/soundcloud` kèm tên bài thay vì link YouTube." });
         }
